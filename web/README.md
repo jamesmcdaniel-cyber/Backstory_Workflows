@@ -73,7 +73,7 @@ The same app deploys to Vercel with two serverless functions in `web/api/`:
 The browser is redirected to Backstory's own sign-in page, so this app never
 receives a Backstory password. A successful OAuth exchange creates a signed,
 HTTP-only, Secure, SameSite=Lax session that expires after four hours. Set the
-five values documented under “Backstory sign-in for Skill Builder” in
+four values documented under “Backstory sign-in for Skill Builder” in
 `.env.example`; do not place their values in source control.
 
 GitHub Pages is unaffected — `deploy-web.yml` builds with the default base `/Backstory_Workflows/`

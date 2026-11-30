@@ -9,6 +9,7 @@ import { About } from './pages/About';
 import { Skills } from './pages/Skills';
 import { SkillDetail } from './pages/SkillDetail';
 import { SkillBuilder } from './pages/SkillBuilder';
+import { ProtectedSkillBuilder } from './components/ProtectedSkillBuilder';
 
 // The old Plugin Builder address, kept working; ?for=chatgpt carries over.
 function ToSkillBuilder() {
@@ -97,7 +98,7 @@ export default function App() {
           <Route path="/workflow/:id" element={<WorkflowDetail />} />
           <Route path="/signals" element={<Skills />} />
           <Route path="/signals/:id" element={<SkillDetail />} />
-          <Route path="/skill-builder" element={<SkillBuilder />} />
+          <Route path="/skill-builder" element={<ProtectedSkillBuilder><SkillBuilder /></ProtectedSkillBuilder>} />
           <Route path="/mcp" element={<McpCapabilities />} />
           <Route path="/about" element={<About />} />
           <Route path="/api-docs/*" element={<ApiDocs />} />

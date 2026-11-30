@@ -63,8 +63,18 @@ The same app deploys to Vercel with two serverless functions in `web/api/`:
 1. Import the repo in Vercel and set **Root Directory → `web`** (so `web/api/*` become
    functions and `web/dist` is the output). Framework auto-detects as Vite.
 2. Set env vars (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANTHROPIC_MODEL`
-   (optional), `GITHUB_TOKEN` + `GITHUB_REPO` (for marketplace submissions).
+   (optional), the Backstory OAuth and session variables (required for Skill Builder),
+   and `GITHUB_TOKEN` + `GITHUB_REPO` (for marketplace submissions).
 3. Deploy. The build sets base path `/` automatically (Vercel sets `VERCEL=1`).
+
+### Skill Builder access
+
+`/#/skill-builder` and `/api/plugin-builder` are protected by Backstory OAuth.
+The browser is redirected to Backstory's own sign-in page, so this app never
+receives a Backstory password. A successful OAuth exchange creates a signed,
+HTTP-only, Secure, SameSite=Lax session that expires after four hours. Set the
+five values documented under “Backstory sign-in for Skill Builder” in
+`.env.example`; do not place their values in source control.
 
 GitHub Pages is unaffected — `deploy-web.yml` builds with the default base `/Backstory_Workflows/`
 and never publishes `web/api/`.

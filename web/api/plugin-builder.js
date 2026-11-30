@@ -2,6 +2,7 @@ import { CADENCES, PLATFORMS, isGeneratedPath } from '../src/lib/pluginFormat.js
 import { SETUP_LIMITS } from '../src/lib/setupFiles.js';
 import { AUDIENCES, runBlueprint, runEditFile, runEditPlan, runFile, runFix, runScope } from './_pluginBuilder.js';
 import { EDIT_LIMITS } from '../src/lib/editPackage.js';
+import { requireSkillBuilderAuth } from './_auth.js';
 
 const LIMITS = { useCase: 2000, tried: 4000, setup: 3000, answer: 500, change: 1000, blueprint: 60000, file: 40000, testOutput: 8000 };
 const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file'];
@@ -131,6 +132,7 @@ const RUN = { scope: runScope, blueprint: runBlueprint, file: runFile, fix: runF
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!requireSkillBuilderAuth(req, res)) return;
   const request = parseRequest(req.body);
   if (!request) return res.status(400).json({ error: 'Invalid request' });
   if (!process.env.ANTHROPIC_API_KEY) {

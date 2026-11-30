@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import handler, { parseRequest } from '../plugin-builder.js';
+import { createSession, SESSION_COOKIE } from '../_auth.js';
 import { blueprintProblems, composeSettings, editProblems, fileTask, finalizeFile, fixedFile, normalizeBlueprint, normalizeEditPlan, normalizeScope, runBlueprint, runEditFile, runEditPlan, runFile, runFix, runScope } from '../_pluginBuilder.js';
 
 const goodBlueprint = {
@@ -52,9 +53,16 @@ function mockRes() {
   return {
     statusCode: 0,
     body: null,
+    headers: {},
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; return this; },
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
   };
+}
+
+function authenticatedHeaders() {
+  vi.stubEnv('AUTH_SESSION_SECRET', 'test-session-secret-that-is-longer-than-thirty-two-characters');
+  return { cookie: `${SESSION_COOKIE}=${encodeURIComponent(createSession())}` };
 }
 
 afterEach(() => vi.unstubAllEnvs());
@@ -129,13 +137,21 @@ describe('/api/plugin-builder', () => {
     await handler({ method: 'GET' }, get);
     expect(get.statusCode).toBe(405);
     const bad = mockRes();
-    await handler({ method: 'POST', body: {} }, bad);
+    await handler({ method: 'POST', headers: authenticatedHeaders(), body: {} }, bad);
     expect(bad.statusCode).toBe(400);
+  });
+  it('rejects unauthenticated requests before reading the builder payload', async () => {
+    vi.stubEnv('AUTH_SESSION_SECRET', 'test-session-secret-that-is-longer-than-thirty-two-characters');
+    const res = mockRes();
+    await handler({ method: 'POST', headers: {}, body: { stage: 'scope', useCase: 'Review renewals' } }, res);
+    expect(res.statusCode).toBe(401);
+    expect(res.body.error).toMatch(/Sign in with Backstory/);
+    expect(res.headers['cache-control']).toBe('no-store');
   });
   it('reports offline without a key', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', '');
     const res = mockRes();
-    await handler({ method: 'POST', body: { stage: 'scope', useCase: 'Review renewals' } }, res);
+    await handler({ method: 'POST', headers: authenticatedHeaders(), body: { stage: 'scope', useCase: 'Review renewals' } }, res);
     expect(res.statusCode).toBe(503);
     expect(res.body.reply).toMatch(/offline/);
   });

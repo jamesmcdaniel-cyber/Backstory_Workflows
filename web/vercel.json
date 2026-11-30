@@ -7,6 +7,9 @@
     "api/plugin-builder.js": {
       "maxDuration": 300
     },
+    "api/auth/*.js": {
+      "maxDuration": 30
+    },
     "api/*.js": {
       "maxDuration": 120
     }

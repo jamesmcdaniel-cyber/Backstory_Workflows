@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileText, FolderOpen, Loader2, Lock, Paperclip, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileText, ListChecks, Loader2, Lock, RefreshCw, Upload, X } from 'lucide-react';
 import { SectionHero } from '../components/SectionHero';
 import { ChatGptInstallSteps, PluginInstallSteps } from '../components/PluginInstallSteps';
 import { BuildProgress } from '../components/BuildProgress';
@@ -15,6 +15,8 @@ import { allPluginFiles, downloadPlugin } from '../lib/pluginPackage';
 import { runScriptTests, warmPython } from '../lib/scriptTests';
 import { SetupFiles } from '../components/SetupFiles';
 import { EditSkill } from '../components/EditSkill';
+import { SkillOutputPreview } from '../components/SkillOutputPreview';
+import { composeSkillUseCase, DATA_SOURCES, intakeAudience, intakeHasData, intakeReady, OUTPUT_FORMATS } from '../lib/skillIntake';
 
 // One saved session per platform, so switching tabs never loses a build.
 const storageKey = (platform) => (platform === 'claude' ? 'backstory.pluginBuilder' : `backstory.pluginBuilder.${platform}`);
@@ -39,12 +41,18 @@ const steps = (platform) => [
 ];
 
 const STARTERS = [
-  { label: 'Renewal risk brief', audience: 'Sales leader', cadence: 'weekly', text: 'Every Monday, review every renewal due in the next 120 days, rate how at risk each one is and why, with dated evidence, and suggest where a leader should step in this week. Publish one page leaders can filter by region.' },
-  { label: 'Weekly pipeline review', audience: 'Sales manager', cadence: 'weekly', text: 'Each week, review my team\'s open deals closing this quarter, flag the ones that have gone quiet or have no decision-maker engaged, and give me questions to ask each rep in their 1:1.' },
-  { label: 'Exec sponsor tracker', audience: 'Sales leader', cadence: 'weekly', text: 'For our largest accounts, check whether an executive on their side has engaged with us recently, and flag the ones that need an exec-to-exec touch, with who should reach out.' },
-  { label: 'Deal hygiene audit', audience: 'RevOps', cadence: 'weekly', text: 'Check open opportunities closing in the next 60 days for missing next steps, single-threaded deals and no recent two-way contact, and list what each owner should fix.' },
-  { label: 'QBR prep', audience: 'AM / CSM', cadence: 'on_request', text: 'When I name an account, build a QBR prep pack: what happened recently, who is engaged on their side, open risks and commitments, and a proposed agenda.' },
-  { label: 'Call prep', audience: 'Rep', cadence: 'on_request', text: 'Before a customer call, give me a one-page brief: what happened recently, who is engaged, open risks, and what to ask.' },
+  { label: 'Renewal risk brief', audience: 'Sales leader', cadence: 'weekly', outputFormat: 'brief', text: 'Every Monday, help sales leaders see which renewals due in the next 120 days need intervention, why, and where a leader should step in this week.' },
+  { label: 'Weekly pipeline review', audience: 'Sales manager', cadence: 'weekly', outputFormat: 'ranked', text: 'Help sales managers focus weekly coaching on open deals that have gone quiet or have no decision-maker engaged, with questions to ask each rep.' },
+  { label: 'Exec sponsor tracker', audience: 'Sales leader', cadence: 'weekly', outputFormat: 'ranked', text: 'Help sales leaders see which large accounts lack recent executive engagement and decide where an executive-to-executive touch is needed.' },
+  { label: 'Deal hygiene audit', audience: 'RevOps', cadence: 'weekly', outputFormat: 'table', text: 'Help RevOps identify open opportunities with missing next steps, single-threaded engagement or no recent two-way contact, and show what each owner should fix.' },
+  { label: 'QBR prep', audience: 'AM / CSM', cadence: 'on_request', outputFormat: 'brief', text: 'Help an account manager prepare for a QBR with a reliable view of recent activity, engaged people, open risks, commitments and a proposed agenda.' },
+  { label: 'Call prep', audience: 'Rep', cadence: 'on_request', outputFormat: 'chat', text: 'Help a rep walk into a customer call knowing what happened recently, who is engaged, what is at risk and what to ask.' },
+];
+
+const START_PATHS = [
+  { value: 'brief', label: 'Write a brief', description: 'Describe the use case and outcome in your own words.', icon: FileText },
+  { value: 'guided', label: 'Answer guided questions', description: 'Work through audience, goal, data, behavior and output.', icon: ListChecks },
+  { value: 'edit', label: 'Upload and modify', description: 'Start from a Claude plugin or ChatGPT skill you already have.', icon: Upload },
 ];
 
 const FIT = {
@@ -53,7 +61,11 @@ const FIT = {
   not_supported: { label: 'Not possible today', className: 'bg-ac-coral/10 text-ac-coral-dark' },
 };
 
-const EMPTY = { step: 'describe', useCase: '', audience: '', cadence: '', tried: '', setup: '', attachments: [], scope: null, answers: {}, plugin: null, fileStatus: {}, timing: {} };
+const EMPTY = {
+  mode: 'brief', step: 'describe', useCase: '', audience: '', audienceOther: '', cadence: '', goal: '', challenges: '',
+  dataSources: [], availableData: '', skillActions: '', outputFormat: '', outputNotes: '', tried: '', setup: '', attachments: [],
+  scope: null, answers: {}, plugin: null, fileStatus: {}, timing: {},
+};
 
 const fieldClass = 'w-full rounded-lg border border-ac-light-gray bg-ac-warm-white px-3 py-2.5 text-[14px] leading-6 text-ac-dark outline-none transition-colors focus:border-ac-coral focus:bg-white';
 const labelClass = 'font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-ac-dark-secondary';
@@ -66,7 +78,8 @@ function loadSaved(platform) {
     const fileStatus = Object.fromEntries(Object.entries(saved.fileStatus || {}).map(([path, status]) => [path, status === 'writing' ? 'error' : status]));
     // Tests stopped by a reload are reported as not run, with a button to run them again.
     const tests = saved.plugin?.tests && Object.fromEntries(Object.entries(saved.plugin.tests).map(([name, test]) => [name, TESTING.has(test.status) ? { ...test, status: 'stopped' } : test]));
-    return { ...saved, fileStatus, plugin: saved.plugin && { ...saved.plugin, tests } };
+    const mode = saved.mode === 'new' || !['brief', 'guided', 'edit'].includes(saved.mode) ? 'brief' : saved.mode;
+    return { ...saved, mode, fileStatus, plugin: saved.plugin && { ...saved.plugin, tests } };
   } catch {
     return EMPTY;
   }
@@ -148,8 +161,123 @@ function ToolChips({ tools }) {
   );
 }
 
+function AudienceQuestion({ platform, state, update, required }) {
+  return (
+    <fieldset>
+      <legend className={cn(labelClass, 'mb-1.5')}>Who is it for? {!required && <span className="font-normal text-ac-med-gray">Optional</span>}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {AUDIENCES.map((audience) => (
+          <Chip key={audience} selected={!state.audienceOther && state.audience === audience} onClick={() => update({ audience: state.audience === audience && !state.audienceOther ? '' : audience, audienceOther: '' })}>
+            {audience}
+          </Chip>
+        ))}
+      </div>
+      <input
+        aria-label="Another role or team"
+        maxLength={120}
+        className={cn(fieldClass, 'mt-2 py-1.5 text-[13px]')}
+        value={state.audienceOther}
+        onChange={(event) => update({ audienceOther: event.target.value, audience: '' })}
+        placeholder="Or name another role or team"
+      />
+    </fieldset>
+  );
+}
+
+function CadenceQuestion({ state, update }) {
+  return (
+    <fieldset>
+      <legend className={cn(labelClass, 'mb-1.5')}>How often should it run? <span className="font-normal text-ac-med-gray">Optional</span></legend>
+      <div className="flex flex-wrap gap-1.5">
+        {CADENCES.map((cadence) => (
+          <Chip key={cadence.value} selected={state.cadence === cadence.value} onClick={() => update({ cadence: state.cadence === cadence.value ? '' : cadence.value })}>
+            {cadence.label}
+          </Chip>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function OutputQuestion({ platform, state, update }) {
+  return (
+    <div>
+      <fieldset>
+        <legend className="font-display text-[17px] font-bold text-ac-dark">What should the output look like?</legend>
+        <p className="mt-1 text-[13.5px] leading-6 text-ac-dark-secondary">Choose the structure first. The fictional preview shows its shape, not real customer content.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {OUTPUT_FORMATS.map((format) => (
+            <button
+              key={format.value}
+              type="button"
+              aria-pressed={state.outputFormat === format.value}
+              onClick={() => update({ outputFormat: format.value })}
+              className={cn(
+                'rounded-xl border p-3 text-left transition-colors',
+                state.outputFormat === format.value ? 'border-ac-coral bg-ac-coral/10' : 'border-ac-light-gray bg-white hover:border-ac-coral',
+              )}
+            >
+              <span className="block text-[13.5px] font-semibold text-ac-dark">{format.label}</span>
+              <span className="mt-0.5 block text-[12.5px] leading-5 text-ac-dark-secondary">{format.description}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label htmlFor={`plugin-output-notes-${platform}`} className={cn(labelClass, 'mt-4 block')}>How should it be organized? <span className="font-normal text-ac-med-gray">Optional</span></label>
+      <textarea
+        id={`plugin-output-notes-${platform}`}
+        rows={3}
+        maxLength={300}
+        className={cn(fieldClass, 'mt-1.5')}
+        value={state.outputNotes}
+        onChange={(event) => update({ outputNotes: event.target.value })}
+        placeholder="Put actions first, group by region, include dated evidence, use these columns…"
+      />
+    </div>
+  );
+}
+
+function OptionalContext({ platform, state, update }) {
+  return (
+    <details className="mt-6 rounded-xl border border-ac-light-gray bg-ac-warm-white p-4">
+      <summary className="cursor-pointer text-[14px] font-semibold text-ac-dark">Add field details, examples or prior attempts <span className="font-normal text-ac-med-gray">Optional</span></summary>
+      <p className="mt-1 text-[13px] leading-5 text-ac-dark-secondary">Use this when exact CRM fields, thresholds, an existing report or a failed attempt would change what gets built.</p>
+      <div className="mt-4 grid gap-5 lg:grid-cols-2">
+        <div>
+          <label htmlFor={`plugin-setup-${platform}`} className={cn(labelClass, 'block')}>Data and field details</label>
+          <textarea
+            id={`plugin-setup-${platform}`}
+            rows={3}
+            maxLength={3000}
+            className={cn(fieldClass, 'mt-1.5')}
+            value={state.setup}
+            onChange={(event) => update({ setup: event.target.value })}
+            placeholder="CRM field API names, regions, teams, thresholds or rules you already use…"
+          />
+          <SetupFiles platform={platform} files={state.attachments || []} onChange={(attachments) => update({ attachments })} />
+        </div>
+        <div>
+          <label htmlFor={`plugin-tried-${platform}`} className={cn(labelClass, 'block')}>What have you already tried?</label>
+          <textarea
+            id={`plugin-tried-${platform}`}
+            rows={4}
+            maxLength={4000}
+            className={cn(fieldClass, 'mt-1.5')}
+            value={state.tried}
+            onChange={(event) => update({ tried: event.target.value })}
+            placeholder="It gave a different answer each time, missed the records I meant, or used the wrong fields…"
+          />
+        </div>
+      </div>
+    </details>
+  );
+}
+
 function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
-  const ready = state.useCase.trim().length >= 12;
+  const mode = state.mode === 'guided' ? 'guided' : 'brief';
+  const ready = intakeReady(state, mode);
+  const dataSources = state.dataSources || [];
+  const toggleDataSource = (source) => update({ dataSources: dataSources.includes(source) ? dataSources.filter((item) => item !== source) : [...dataSources, source] });
   return (
     <form
       className="surface-card p-6 lg:p-8"
@@ -158,92 +286,80 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
         if (ready && !busy) onSubmit();
       }}
     >
-      <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-      <div className="min-w-0">
-      <label htmlFor={`plugin-use-case-${platform}`} className="font-display text-[18px] font-bold text-ac-dark">
-        What job should the {NOUN[platform]} do with Backstory?
-      </label>
-      <p className="mt-1 text-[14px] leading-6 text-ac-dark-secondary">Describe it in your own words: what it reviews, what it decides, who reads the result and what they do next.</p>
-      <textarea
-        id={`plugin-use-case-${platform}`}
-        rows={7}
-        maxLength={2000}
-        className={cn(fieldClass, 'mt-3')}
-        value={state.useCase}
-        onChange={(event) => update({ useCase: event.target.value })}
-        placeholder="Every Monday, review… and tell our leaders…"
-      />
+      <div className="mb-6 max-w-3xl">
+        <h2 className="font-display text-[20px] font-bold text-ac-dark">Start with the use case and desired outcome</h2>
+        <p className="mt-1 text-[14px] leading-6 text-ac-dark-secondary">The builder will recommend the skill design after it understands who needs it, what success means, the data available and the result people need.</p>
+      </div>
 
-      <div className="mt-3">
-        <div className={cn(labelClass, 'mb-1.5')}>Or start from one of these</div>
-        <div className="flex flex-wrap gap-1.5">
-          {STARTERS.map((starter) => (
-            <Chip key={starter.label} selected={state.useCase === starter.text} onClick={() => update({ useCase: starter.text, audience: starter.audience, cadence: starter.cadence })}>
-              {starter.label}
-            </Chip>
-          ))}
+      {mode === 'brief' ? (
+        <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <label htmlFor={`plugin-use-case-${platform}`} className="font-display text-[17px] font-bold text-ac-dark">Describe the outcome you want</label>
+            <p className="mt-1 text-[13.5px] leading-6 text-ac-dark-secondary">A useful brief usually names the reader, their goal or challenge, the data they have, what needs to happen and the output they will use.</p>
+            <textarea
+              id={`plugin-use-case-${platform}`}
+              rows={8}
+              maxLength={1500}
+              className={cn(fieldClass, 'mt-3')}
+              value={state.useCase}
+              onChange={(event) => update({ useCase: event.target.value })}
+              placeholder="Our regional sales directors need to focus coaching time on the deals most likely to slip. They can access… The result should help them…"
+            />
+            <div className="mt-3">
+              <div className={cn(labelClass, 'mb-1.5')}>Or use an example</div>
+              <div className="flex flex-wrap gap-1.5">
+                {STARTERS.map((starter) => (
+                  <Chip key={starter.label} selected={state.useCase === starter.text} onClick={() => update({ useCase: starter.text, audience: starter.audience, audienceOther: '', cadence: starter.cadence, outputFormat: starter.outputFormat })}>
+                    {starter.label}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="min-w-0 space-y-5 lg:border-l lg:border-ac-light-gray lg:pl-10">
+            <AudienceQuestion platform={platform} state={state} update={update} required={false} />
+            <CadenceQuestion state={state} update={update} />
+          </div>
         </div>
-      </div>
-
-      </div>
-
-      <div className="min-w-0 space-y-5 lg:border-l lg:border-ac-light-gray lg:pl-10">
-        <fieldset>
-          <legend className={cn(labelClass, 'mb-1.5')}>Who reads the result? <span className="font-normal text-ac-med-gray">Optional</span></legend>
-          <div className="flex flex-wrap gap-1.5">
-            {AUDIENCES.map((audience) => (
-              <Chip key={audience} selected={state.audience === audience} onClick={() => update({ audience: state.audience === audience ? '' : audience })}>
-                {audience}
-              </Chip>
-            ))}
+      ) : (
+        <div className="grid gap-x-10 gap-y-7 lg:grid-cols-2">
+          <div className="min-w-0 space-y-5">
+            <AudienceQuestion platform={platform} state={state} update={update} required />
+            <div>
+              <label htmlFor={`plugin-goal-${platform}`} className={cn(labelClass, 'block')}>What goal should it achieve?</label>
+              <textarea id={`plugin-goal-${platform}`} rows={3} maxLength={300} className={cn(fieldClass, 'mt-1.5')} value={state.goal} onChange={(event) => update({ goal: event.target.value })} placeholder="Help managers focus coaching time on the deals that need intervention this week." />
+            </div>
+            <div>
+              <label htmlFor={`plugin-challenges-${platform}`} className={cn(labelClass, 'block')}>What challenges are they facing? <span className="font-normal text-ac-med-gray">Optional</span></label>
+              <textarea id={`plugin-challenges-${platform}`} rows={3} maxLength={300} className={cn(fieldClass, 'mt-1.5')} value={state.challenges} onChange={(event) => update({ challenges: event.target.value })} placeholder="Reports are inconsistent, risks are found too late, and every manager reviews a different set of signals…" />
+            </div>
+            <CadenceQuestion state={state} update={update} />
           </div>
-        </fieldset>
-        <fieldset>
-          <legend className={cn(labelClass, 'mb-1.5')}>How often should it run? <span className="font-normal text-ac-med-gray">Optional</span></legend>
-          <div className="flex flex-wrap gap-1.5">
-            {CADENCES.map((cadence) => (
-              <Chip key={cadence.value} selected={state.cadence === cadence.value} onClick={() => update({ cadence: state.cadence === cadence.value ? '' : cadence.value })}>
-                {cadence.label}
-              </Chip>
-            ))}
+          <div className="min-w-0 space-y-5 lg:border-l lg:border-ac-light-gray lg:pl-10">
+            <fieldset>
+              <legend className={cn(labelClass, 'mb-1.5')}>What data can they access?</legend>
+              <div className="flex flex-wrap gap-1.5">{DATA_SOURCES.map((source) => <Chip key={source} selected={dataSources.includes(source)} onClick={() => toggleDataSource(source)}>{source}</Chip>)}</div>
+              <textarea rows={2} maxLength={400} aria-label="Other available data or fields" className={cn(fieldClass, 'mt-2')} value={state.availableData} onChange={(event) => update({ availableData: event.target.value })} placeholder="Other sources or exact fields, if known. Field API names can also be added later." />
+              {!intakeHasData(state) && <p className="mt-1 text-[12px] text-ac-med-gray">Choose a source or describe the data available.</p>}
+            </fieldset>
+            <div>
+              <label htmlFor={`plugin-actions-${platform}`} className={cn(labelClass, 'block')}>What should the skill do?</label>
+              <textarea id={`plugin-actions-${platform}`} rows={4} maxLength={400} className={cn(fieldClass, 'mt-1.5')} value={state.skillActions} onChange={(event) => update({ skillActions: event.target.value })} placeholder="Review open deals, identify risk with dated evidence, prioritize them and recommend the next coaching question…" />
+            </div>
           </div>
-        </fieldset>
+        </div>
+      )}
 
-      <div>
-      <label htmlFor={`plugin-setup-${platform}`} className={cn(labelClass, 'block')}>Your setup <span className="font-normal text-ac-med-gray">Optional</span></label>
-      <textarea
-        id={`plugin-setup-${platform}`}
-        rows={3}
-        maxLength={3000}
-        className={cn(fieldClass, 'mt-1.5')}
-        value={state.setup}
-        onChange={(event) => update({ setup: event.target.value })}
-        placeholder="Company name; the CRM fields Backstory has mapped for you, by Salesforce API name (Region__c, Tier__c…); regions or teams; thresholds you already use…"
-      />
-      <SetupFiles platform={platform} files={state.attachments || []} onChange={(attachments) => update({ attachments })} />
+      <div className="mt-8 grid gap-6 border-t border-ac-light-gray pt-7 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
+        <OutputQuestion platform={platform} state={state} update={update} />
+        <SkillOutputPreview format={state.outputFormat} audience={intakeAudience(state)} goal={mode === 'guided' ? state.goal : state.useCase} />
       </div>
 
-      <div>
-      <label htmlFor={`plugin-tried-${platform}`} className={cn(labelClass, 'block')}>What happened when you tried it? <span className="font-normal text-ac-med-gray">Optional</span></label>
-      <textarea
-        id={`plugin-tried-${platform}`}
-        rows={2}
-        maxLength={4000}
-        className={cn(fieldClass, 'mt-1.5')}
-        value={state.tried}
-        onChange={(event) => update({ tried: event.target.value })}
-        placeholder="It gave me something different each time, or missed the deals I meant…"
-      />
-      </div>
-      </div>
-      </div>
-
-      <p className="mt-6 text-[12.5px] leading-5 text-ac-med-gray">
-        What you type and the files you add go to our AI provider to build the {NOUN[platform]}, and this site doesn't store them. Leave out customer names and anything confidential.
-      </p>
+      <OptionalContext platform={platform} state={state} update={update} />
+      <p className="mt-6 text-[12.5px] leading-5 text-ac-med-gray">What you type and the files you add go to our AI provider to build the {NOUN[platform]}, and this site doesn't store them. Leave out customer names and anything confidential.</p>
       <ErrorNote message={error} />
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={!ready || busy}>Check it against Backstory <ArrowRight size={15} /></Button>
+        <Button type="submit" disabled={!ready || busy}>Check the use case against Backstory</Button>
         {busy && <Busy>Checking what Backstory can do here…</Busy>}
       </div>
     </form>
@@ -475,8 +591,8 @@ function FileBrowser({ plugin, files, fileStatus }) {
 function TestPlanPanel({ plugin }) {
   return (
     <section className="surface-card p-5">
-      <h2 className={eyebrowClass}>Before you rely on it</h2>
-      <p className="mb-3 text-[12.5px] leading-5 text-ac-med-gray">Backstory Studio's six test levels, in order, each a gate. The builder ran level 1; start level 3 before any run on real data.</p>
+      <h2 className={eyebrowClass}>Six-part BCA assessment</h2>
+      <p className="mb-3 text-[12.5px] leading-5 text-ac-med-gray">The existing six gates stay in place. The builder ran level 1; start level 3 before any run on real data.</p>
       <ol className="space-y-2">
         {testPlan(plugin).map((level) => (
           <li key={level.level}>
@@ -706,11 +822,13 @@ function BuilderFlow({ platform }) {
     answers: (state.scope?.questions || []).map((item, index) => ({ question: item.question, answer: state.answers[index] || '' })),
   });
 
-  function checkFit(useCase = state.useCase) {
+  function checkFit(useCase) {
+    const intakeMode = state.mode === 'guided' ? 'guided' : 'brief';
+    const submittedUseCase = useCase || composeSkillUseCase(state, intakeMode);
     update({ timing: {} });
-    return run({ stage: 'scope', ...base(useCase), ...withFiles(), answers: undefined }, (scope) => {
-      update({ useCase, scope, answers: {}, step: 'fit' });
-      recordAssistantEvent('plugin_builder_scope', { fit: scope.fit, platform });
+    return run({ stage: 'scope', ...base(submittedUseCase), ...withFiles(), answers: undefined }, (scope) => {
+      update({ useCase: submittedUseCase, scope, answers: {}, step: 'fit' });
+      recordAssistantEvent('plugin_builder_scope', { fit: scope.fit, platform, startPath: intakeMode, outputFormat: state.outputFormat });
     });
   }
 
@@ -866,23 +984,28 @@ function BuilderFlow({ platform }) {
     return testScripts(state.plugin, state.plugin.files);
   };
 
-  const editing = state.mode === 'edit';
+  const mode = ['brief', 'guided', 'edit'].includes(state.mode) ? state.mode : 'brief';
+  const editing = mode === 'edit';
   return (
     <>
-      <div className="mb-5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Start from scratch or edit a skill you have">
-        {[['new', 'Start from scratch'], ['edit', 'Edit an existing skill']].map(([value, label]) => (
+      <div className="mb-6 grid gap-2 md:grid-cols-3" role="radiogroup" aria-label="Choose how to start">
+        {START_PATHS.map(({ value, label, description, icon: Icon }) => (
           <button
             key={value}
             type="button"
             role="radio"
-            aria-checked={(state.mode || 'new') === value}
-            onClick={() => update({ mode: value })}
+            aria-checked={mode === value}
+            onClick={() => {
+              update({ mode: value });
+              recordAssistantEvent('plugin_builder_start_path', { platform, path: value });
+            }}
             className={cn(
-              'rounded-lg border px-3.5 py-2 text-[13.5px] font-medium transition-colors',
-              (state.mode || 'new') === value ? 'border-ac-coral bg-ac-coral/10 text-ac-coral-dark' : 'border-ac-light-gray bg-white text-ac-dark-secondary hover:border-ac-coral',
+              'flex items-start gap-3 rounded-xl border p-4 text-left transition-colors',
+              mode === value ? 'border-ac-coral bg-ac-coral/10' : 'border-ac-light-gray bg-white hover:border-ac-coral',
             )}
           >
-            {label}
+            <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg', mode === value ? 'bg-ac-coral text-white' : 'bg-ac-cream text-ac-dark-secondary')}><Icon size={16} aria-hidden="true" /></span>
+            <span><span className="block text-[14px] font-semibold text-ac-dark">{label}</span><span className="mt-0.5 block text-[12.5px] leading-5 text-ac-dark-secondary">{description}</span></span>
           </button>
         ))}
       </div>
@@ -941,8 +1064,8 @@ export function SkillBuilder() {
     <div className="container-page">
       <SectionHero
         eyebrow="Skill Builder"
-        title="Build a skill for Claude or ChatGPT"
-        subtitle="Describe a job you want done the same way every time. You'll get a skill that already knows how Backstory's tools behave and where they stop: its workflow, settings, judgment standard, tested scripts and, when it publishes a page, a fixed page kit. Download it for Claude or for ChatGPT."
+        title="Start with the outcome. Build the skill second."
+        subtitle="Tell us who needs help, what they want to achieve, the data they can use and what a useful result looks like. Start with a written brief, answer guided questions, or upload a skill to modify. The builder checks the use case against Backstory before it proposes a solution."
         image="meeting-bg-05.jpg"
       />
       <div className="mb-6 flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-ac-light-gray" role="tablist" aria-label="Build a skill or download a verified one">

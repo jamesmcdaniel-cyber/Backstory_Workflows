@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileText, Loader2, Lock, PackageOpen, RefreshCw, Upload, X } from 'lucide-react';
 import { Button } from './ui/Button';
 import { SetupFiles } from './SetupFiles';
@@ -130,7 +130,7 @@ const STATUS_ICON = {
 };
 
 /** The "Edit an existing skill" path of the Skill Builder. */
-export function EditSkill({ platform }) {
+export function EditSkill({ platform, onPhaseChange }) {
   const [pkg, setPkg] = useState(null);
   const [reading, setReading] = useState(false);
   const [change, setChange] = useState('');
@@ -143,6 +143,10 @@ export function EditSkill({ platform }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fixRounds, setFixRounds] = useState(0);
+
+  useEffect(() => {
+    onPhaseChange(phase);
+  }, [onPhaseChange, phase]);
 
   const version = pkg ? nextPatch(pkg.version) : null;
   const finalFiles = useMemo(() => (pkg ? applyVersion(pkg, { ...pkg.files, ...edited }, version) : {}), [pkg, edited, version]);
@@ -342,7 +346,7 @@ export function EditSkill({ platform }) {
 
   const fit = FIT[plan.fit] || FIT.partial;
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_290px]">
       <div className="min-w-0 space-y-5">
         <div className="surface-card p-6">
           <div className="flex flex-wrap items-center gap-2">

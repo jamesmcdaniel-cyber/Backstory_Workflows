@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileText, LibraryBig, ListChecks, Loader2, Lock, RefreshCw, Upload, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, Download, FileText, LayoutDashboard, LibraryBig, ListChecks, ListOrdered, Loader2, Lock, MessageSquareText, RefreshCw, TableProperties, Upload, X } from 'lucide-react';
 import claudeLogo from '@lobehub/icons-static-svg/icons/claude-color.svg';
 import chatGptLogo from '@lobehub/icons-static-svg/icons/openai.svg';
 import { SectionHero } from '../components/SectionHero';
@@ -41,6 +41,12 @@ const BUILD_STEPS = [
   { id: 'fit', label: 'Confirm the fit', detail: 'Capabilities and guardrails' },
   { id: 'plugin', label: 'Build and verify', detail: 'Files, BCA checks and download' },
 ];
+const EDIT_STEPS = [
+  { id: 'upload', label: 'Describe the edit', detail: 'Upload a skill and request changes' },
+  { id: 'plan', label: 'Confirm the fit', detail: 'Review the proposed changes' },
+  { id: 'editing', label: 'Edit and verify', detail: 'Review, test and download' },
+];
+const FORMAT_ICONS = { chat: MessageSquareText, brief: LayoutDashboard, ranked: ListOrdered, table: TableProperties };
 
 const STARTERS = [
   { label: 'Renewal risk brief', audience: 'Sales leader', cadence: 'weekly', outputFormat: 'brief', text: 'Every Monday, help sales leaders see which renewals due in the next 120 days need intervention, why, and where a leader should step in this week.' },
@@ -53,7 +59,7 @@ const STARTERS = [
 
 const START_PATHS = [
   { value: 'brief', label: 'Write a brief', description: 'Describe the use case and outcome in your own words.', icon: FileText },
-  { value: 'guided', label: 'Answer guided questions', description: 'Work through audience, goal, data, behavior and output.', icon: ListChecks, recommended: true },
+  { value: 'guided', label: 'Guided questions', description: 'Work through audience, goal and data.', icon: ListChecks },
   { value: 'edit', label: 'Upload and modify', description: 'Start from a Claude plugin or ChatGPT skill you already have.', icon: Upload },
 ];
 
@@ -70,7 +76,7 @@ const EMPTY = {
 };
 
 const fieldClass = 'w-full rounded-lg border border-ac-light-gray bg-ac-warm-white px-3 py-2.5 text-[14px] leading-6 text-ac-dark outline-none transition-colors focus:border-ac-coral focus:bg-white';
-const labelClass = 'font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-ac-dark-secondary';
+const labelClass = 'text-sm font-semibold text-ac-dark';
 const eyebrowClass = 'mb-3 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-ac-med-gray';
 
 function loadSaved(platform) {
@@ -103,40 +109,38 @@ function blueprintOf(plugin) {
   return blueprint;
 }
 
-function Stepper({ current }) {
-  const index = BUILD_STEPS.findIndex((step) => step.id === current);
-  const active = BUILD_STEPS[Math.max(index, 0)];
+function Stepper({ steps, current }) {
+  const index = Math.max(0, steps.findIndex((step) => step.id === current));
+  const active = steps[index];
   return (
-    <section className="mb-6" aria-label="Build progress">
-      <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <p className="font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-ac-coral-dark">Build progress</p>
-          <p className="mt-0.5 text-[14px] text-ac-dark-secondary">Three clear stages from use case to installable skill.</p>
-        </div>
-        <p className="text-[14px] font-medium text-ac-dark">Step {index + 1} of {BUILD_STEPS.length} · {active.label}</p>
+    <aside className="sticky top-[72px] z-10 order-first self-start bg-white lg:top-24 lg:order-last lg:bg-transparent" aria-label="Build progress">
+      <div className="flex items-center gap-3 border-b border-ac-light-gray py-2 lg:hidden">
+        <span className="rounded-full bg-ac-coral/10 px-3 py-1 text-sm font-semibold text-ac-coral-dark">Step {index + 1} of {steps.length}</span>
+        <span className="text-sm font-semibold text-ac-dark" aria-current="step">{active.label}</span>
       </div>
-      <ol className="overflow-hidden rounded-xl border border-ac-light-gray bg-white md:grid md:grid-cols-3 md:divide-x md:divide-ac-light-gray" aria-label="Skill build steps">
-        {BUILD_STEPS.map((step, i) => (
-          <li
-            key={step.id}
-            aria-current={i === index ? 'step' : undefined}
-            className={cn(
-              'flex items-center gap-3 border-b border-ac-light-gray px-4 py-3.5 last:border-b-0 md:border-b-0',
-              i === index && 'bg-ac-coral/10',
-              i < index && 'bg-ac-warm-white',
-            )}
-          >
-            <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-full font-mono text-[12px] font-bold', i < index ? 'bg-ac-success text-white' : i === index ? 'bg-ac-coral text-white' : 'bg-ac-cream text-ac-med-gray')}>
-              {i < index ? <Check size={15} aria-hidden="true" /> : i + 1}
-            </span>
-            <span>
-              <span className={cn('block text-[14px] font-semibold', i === index ? 'text-ac-coral-dark' : i < index ? 'text-ac-dark' : 'text-ac-dark-secondary')}>{step.label}</span>
-              <span className="mt-0.5 block text-[12.5px] leading-5 text-ac-med-gray">{step.detail}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
+      <div className="hidden rounded-xl border border-ac-light-gray bg-white p-3.5 lg:block">
+        <p className="mb-3 px-2 text-sm font-semibold text-ac-dark">Build progress</p>
+        <ol aria-label="Skill build steps">
+          {steps.map((step, i) => (
+            <li key={step.id} aria-current={i === index ? 'step' : undefined} className="relative pb-2 last:pb-0">
+              {i < steps.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-[22px] top-9 w-px translate-y-2 bg-ac-light-gray" />}
+              <div className={cn('relative flex items-start gap-2.5 rounded-lg px-2 py-2.5', i === index && 'bg-ac-coral/10')}>
+                <span className={cn(
+                  'grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-semibold',
+                  i < index ? 'border-ac-coral/20 bg-white text-ac-coral-dark' : i === index ? 'border-ac-coral bg-ac-coral text-white' : 'border-ac-light-gray bg-white text-ac-dark-secondary',
+                )}>
+                  {i < index ? <><Check size={15} aria-hidden="true" /><span className="sr-only">Completed</span></> : i + 1}
+                </span>
+                <span>
+                  <span className={cn('block text-sm font-semibold', i === index ? 'text-ac-coral-dark' : 'text-ac-dark')}>{step.label}</span>
+                  <span className="mt-0.5 block text-xs leading-5 text-ac-dark-secondary">{step.detail}</span>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </aside>
   );
 }
 
@@ -225,30 +229,30 @@ function OutputQuestion({ platform, state, update }) {
   return (
     <div>
       <fieldset>
-        <legend className="font-display text-[17px] font-bold text-ac-dark">What should the output look like?</legend>
-        <p className="mt-1 text-[13.5px] leading-6 text-ac-dark-secondary">Choose the structure first. The fictional preview shows its shape, not real customer content.</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {OUTPUT_FORMATS.map((format) => (
-            <button
-              key={format.value}
-              type="button"
-              aria-pressed={state.outputFormat === format.value}
-              onClick={() => update({ outputFormat: format.value })}
-              className={cn(
-                'rounded-xl border p-3 text-left transition-colors',
-                state.outputFormat === format.value ? 'border-ac-coral bg-ac-coral/10' : 'border-ac-light-gray bg-white hover:border-ac-coral',
-              )}
-            >
-              <span className="block text-[13.5px] font-semibold text-ac-dark">{format.label}</span>
-              <span className="mt-0.5 block text-[12.5px] leading-5 text-ac-dark-secondary">{format.description}</span>
-            </button>
-          ))}
+        <legend className={labelClass}>Output format</legend>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {OUTPUT_FORMATS.map((format) => {
+            const Icon = FORMAT_ICONS[format.value];
+            return (
+              <label key={format.value} className="relative min-w-0 cursor-pointer">
+                <input type="radio" name={`output-format-${platform}`} value={format.value} checked={state.outputFormat === format.value} onChange={() => update({ outputFormat: format.value })} className="peer sr-only" />
+                <span className="flex h-full flex-col rounded-lg border border-ac-light-gray bg-white p-3 transition-colors hover:border-ac-coral peer-checked:border-ac-coral peer-checked:bg-ac-coral/10 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ac-coral">
+                  <span className="mb-2 flex items-center justify-between text-ac-coral-dark">
+                    <Icon size={18} aria-hidden="true" />
+                    {state.outputFormat === format.value && <Check size={16} aria-hidden="true" />}
+                  </span>
+                  <span className="text-sm font-semibold text-ac-dark">{format.label}</span>
+                  <span className="mt-0.5 text-xs leading-5 text-ac-dark-secondary">{format.description}</span>
+                </span>
+              </label>
+            );
+          })}
         </div>
       </fieldset>
-      <label htmlFor={`plugin-output-notes-${platform}`} className={cn(labelClass, 'mt-4 block')}>How should it be organized? <span className="font-normal text-ac-med-gray">Optional</span></label>
+      <label htmlFor={`plugin-output-notes-${platform}`} className={cn(labelClass, 'mt-4 block')}>Layout preferences <span className="font-normal text-ac-med-gray">Optional</span></label>
       <textarea
         id={`plugin-output-notes-${platform}`}
-        rows={3}
+        rows={2}
         maxLength={300}
         className={cn(fieldClass, 'mt-1.5')}
         value={state.outputNotes}
@@ -261,8 +265,11 @@ function OutputQuestion({ platform, state, update }) {
 
 function OptionalContext({ platform, state, update }) {
   return (
-    <details className="mt-6 rounded-xl border border-ac-light-gray bg-ac-warm-white p-4">
-      <summary className="cursor-pointer text-[14px] font-semibold text-ac-dark">Add field details, examples or prior attempts <span className="font-normal text-ac-med-gray">Optional</span></summary>
+    <details className="group rounded-xl border border-ac-light-gray bg-ac-warm-white p-4">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-ac-dark [&::-webkit-details-marker]:hidden">
+        <span>Field details, examples or prior attempts <span className="font-normal text-ac-med-gray">Optional</span></span>
+        <ChevronDown size={17} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
+      </summary>
       <p className="mt-1 text-[13px] leading-5 text-ac-dark-secondary">Use this when exact CRM fields, thresholds, an existing report or a failed attempt would change what gets built.</p>
       <div className="mt-4 grid gap-5 lg:grid-cols-2">
         <div>
@@ -302,27 +309,25 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
   const toggleDataSource = (source) => update({ dataSources: dataSources.includes(source) ? dataSources.filter((item) => item !== source) : [...dataSources, source] });
   return (
     <form
-      className="surface-card p-6 lg:p-8"
+      className="surface-card divide-y divide-ac-light-gray"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready && !busy) onSubmit();
       }}
     >
-      <div className="mb-6 max-w-3xl">
-        <h2 className="font-display text-[20px] font-bold text-ac-dark">Start with the use case and desired outcome</h2>
-        <p className="mt-1 text-[14px] leading-6 text-ac-dark-secondary">The builder will recommend the skill design after it understands who needs it, what success means, the data available and the result people need.</p>
-      </div>
-
+      <section className="p-5 sm:p-6">
+        <h2 className="mb-4 font-display text-xl font-bold text-ac-dark">Define the outcome</h2>
       {mode === 'brief' ? (
-        <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="min-w-0">
-            <label htmlFor={`plugin-use-case-${platform}`} className="font-display text-[17px] font-bold text-ac-dark">Describe the outcome you want</label>
-            <p className="mt-1 text-[13.5px] leading-6 text-ac-dark-secondary">A useful brief usually names the reader, their goal or challenge, the data they have, what needs to happen and the output they will use.</p>
+            <label htmlFor={`plugin-use-case-${platform}`} className={labelClass}>Describe the outcome you want</label>
+            <p id={`plugin-brief-help-${platform}`} className="mt-1 text-sm leading-6 text-ac-dark-secondary">Who needs it, what should it help them do, and what data can they use?</p>
             <textarea
               id={`plugin-use-case-${platform}`}
-              rows={8}
+              aria-describedby={`plugin-brief-help-${platform}`}
+              rows={4}
               maxLength={1500}
-              className={cn(fieldClass, 'mt-3')}
+              className={cn(fieldClass, 'mt-2 resize-y')}
               value={state.useCase}
               onChange={(event) => update({ useCase: event.target.value })}
               placeholder="Our regional sales directors need to focus coaching time on the deals most likely to slip. They can access… The result should help them…"
@@ -338,13 +343,13 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
               </div>
             </div>
           </div>
-          <div className="min-w-0 space-y-5 lg:border-l lg:border-ac-light-gray lg:pl-10">
+          <div className="min-w-0 self-start space-y-4 rounded-xl border border-ac-light-gray bg-ac-warm-white p-4">
             <AudienceQuestion platform={platform} state={state} update={update} required={false} />
             <CadenceQuestion state={state} update={update} />
           </div>
         </div>
       ) : (
-        <div className="grid gap-x-10 gap-y-7 lg:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2">
           <div className="min-w-0 space-y-5">
             <AudienceQuestion platform={platform} state={state} update={update} required />
             <div>
@@ -357,7 +362,7 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
             </div>
             <CadenceQuestion state={state} update={update} />
           </div>
-          <div className="min-w-0 space-y-5 lg:border-l lg:border-ac-light-gray lg:pl-10">
+          <div className="min-w-0 space-y-5">
             <fieldset>
               <legend className={cn(labelClass, 'mb-1.5')}>What data can they access?</legend>
               <div className="flex flex-wrap gap-1.5">{DATA_SOURCES.map((source) => <Chip key={source} selected={dataSources.includes(source)} onClick={() => toggleDataSource(source)}>{source}</Chip>)}</div>
@@ -371,18 +376,28 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
           </div>
         </div>
       )}
+      </section>
 
-      <div className="mt-8 grid gap-6 border-t border-ac-light-gray pt-7 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
-        <OutputQuestion platform={platform} state={state} update={update} />
-        <SkillOutputPreview format={state.outputFormat} audience={intakeAudience(state)} goal={mode === 'guided' ? state.goal : state.useCase} />
+      <section className="p-5 sm:p-6">
+        <h2 className="mb-4 font-display text-xl font-bold text-ac-dark">Design the delivery</h2>
+        <div className="grid items-start gap-5 xl:grid-cols-2">
+          <OutputQuestion platform={platform} state={state} update={update} />
+          <SkillOutputPreview format={state.outputFormat} audience={intakeAudience(state)} goal={mode === 'guided' ? state.goal : state.useCase} />
+        </div>
+      </section>
+
+      <div className="space-y-3 p-5 sm:p-6">
+        <OptionalContext platform={platform} state={state} update={update} />
+        <p className="text-xs leading-5 text-ac-dark-secondary">What you type and upload goes to our AI provider to build the skill. Leave out customer names and confidential information.</p>
+        <ErrorNote message={error} />
       </div>
-
-      <OptionalContext platform={platform} state={state} update={update} />
-      <p className="mt-6 text-[12.5px] leading-5 text-ac-med-gray">What you type and the files you add go to our AI provider to build the {NOUN[platform]}, and this site doesn't store them. Leave out customer names and anything confidential.</p>
-      <ErrorNote message={error} />
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={!ready || busy}>Check the use case against Backstory</Button>
-        {busy && <Busy>Checking what Backstory can do here…</Busy>}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl bg-ac-warm-white px-5 py-4 sm:px-6">
+        {busy ? <Busy>Checking what Backstory can do here…</Busy> : (
+          <p className="text-sm text-ac-dark-secondary">
+            {ready ? 'Next: review what Backstory can support.' : mode === 'brief' ? 'Add a brief and choose an output format to continue.' : 'Add the audience, goal, data, skill actions and output format to continue.'}
+          </p>
+        )}
+        <Button type="submit" disabled={!ready || busy}>Check Backstory fit</Button>
       </div>
     </form>
   );
@@ -395,8 +410,9 @@ function FitStep({ platform, state, update, busy, error, onBuild, onBack, onUseA
   const buildable = scope.fit !== 'not_supported';
   const setAnswer = (index, value) => update({ answers: { ...answers, [index]: value } });
   return (
-    <div className="surface-card p-6 lg:p-8">
-      <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+    <div className="surface-card p-5 sm:p-6">
+      <h2 className="mb-4 font-display text-xl font-bold text-ac-dark">Confirm the fit</h2>
+      <div className="grid gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <div className="min-w-0">
       <span className={cn('inline-block rounded-md px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.1em]', fit.className)}>{fit.label}</span>
       <p className="mt-3 font-display text-[18px] font-bold leading-snug text-ac-dark">{scope.verdict}</p>
@@ -668,7 +684,7 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
   const validation = useMemo(() => (writing ? null : validatePlugin(plugin)), [plugin, writing]);
   const firstPrompt = plugin.testPrompts[0];
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_290px]">
       <div className="min-w-0 space-y-5">
         <div className="surface-card p-6">
           <div className="flex flex-wrap gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-ac-dark-secondary">
@@ -791,11 +807,16 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
   );
 }
 
-function BuilderFlow({ platform }) {
+function BuilderFlow({ platform, active }) {
   const [state, setState] = useState(() => loadSaved(platform));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [editPhase, setEditPhase] = useState('upload');
   const update = (patch) => setState((current) => ({ ...current, ...patch }));
+  const mode = state.mode;
+  const editing = mode === 'edit';
+  const steps = editing ? EDIT_STEPS : BUILD_STEPS;
+  const stage = editing ? (editPhase === 'review' ? 'editing' : editPhase) : state.step;
 
   // Survives a trip to the connect guide and back, since a built plugin costs minutes to redo.
   useEffect(() => {
@@ -806,17 +827,16 @@ function BuilderFlow({ platform }) {
     }
   }, [state, platform]);
 
-  // Each step is a new page's worth of content, and the button that opened it
-  // sits at the bottom of the last one. Skip the first render so arriving here
-  // doesn't jump past the hero.
-  const stepsRef = useRef(null);
-  const firstStep = useRef(state.step);
+  const stageRef = useRef(null);
+  const previousStage = useRef({ stage, editing });
   useEffect(() => {
-    if (firstStep.current === state.step) return;
-    firstStep.current = null;
-    stepsRef.current?.scrollIntoView({ block: 'start' });
-    stepsRef.current?.focus({ preventScroll: true });
-  }, [state.step]);
+    const previous = previousStage.current;
+    previousStage.current = { stage, editing };
+    // Background builds and switching paths should leave the user's focus alone.
+    if (!active || previous.editing !== editing || previous.stage === stage) return;
+    stageRef.current?.scrollIntoView({ block: 'start' });
+    stageRef.current?.focus({ preventScroll: true });
+  }, [active, editing, stage]);
 
   async function run(payload, onResult) {
     setBusy(true);
@@ -1006,80 +1026,76 @@ function BuilderFlow({ platform }) {
     return testScripts(state.plugin, state.plugin.files);
   };
 
-  const mode = ['brief', 'guided', 'edit'].includes(state.mode) ? state.mode : 'brief';
-  const editing = mode === 'edit';
   return (
-    <>
-      {!editing && (
-        <div ref={stepsRef} tabIndex={-1} className="scroll-mt-24 outline-none">
-          <Stepper current={state.step} />
-        </div>
-      )}
-      <section className="mb-6" aria-labelledby={`starting-point-${platform}`}>
-        <div className="mb-3">
-          <p className="font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-ac-coral-dark">Starting point</p>
-          <h2 id={`starting-point-${platform}`} className="mt-1 font-display text-[20px] font-bold text-ac-dark">How would you like to begin?</h2>
-          <p className="mt-1 text-[14px] leading-6 text-ac-dark-secondary">Choose the input you already have. Every path joins the same fit check and build process.</p>
-        </div>
-        <div className="grid gap-2 md:grid-cols-3" role="radiogroup" aria-label="Choose how to start">
-        {START_PATHS.map(({ value, label, description, icon: Icon, recommended }) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={mode === value}
-            onClick={() => {
-              update({ mode: value });
-              recordAssistantEvent('plugin_builder_start_path', { platform, path: value });
-            }}
-            className={cn(
-              'relative flex min-h-[108px] items-start gap-3 rounded-xl border p-4 text-left transition-colors',
-              mode === value ? 'border-ac-coral bg-ac-coral/10 shadow-sm' : 'border-ac-light-gray bg-white hover:border-ac-coral hover:bg-ac-warm-white',
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_232px] xl:gap-7">
+      <div className="min-w-0">
+        <fieldset className="mb-5 min-w-0">
+          <legend className="mb-2 text-sm font-semibold text-ac-dark">How would you like to start?</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {START_PATHS.map(({ value, label, description, icon: Icon }) => (
+              <label key={value} className="relative min-w-0 cursor-pointer">
+                <input
+                  type="radio"
+                  name={`start-path-${platform}`}
+                  value={value}
+                  checked={mode === value}
+                  onChange={() => {
+                    update({ mode: value });
+                    recordAssistantEvent('plugin_builder_start_path', { platform, path: value });
+                  }}
+                  className="peer sr-only"
+                />
+                <span className="flex h-full items-start gap-2.5 rounded-xl border border-ac-light-gray bg-white p-3 transition-colors hover:border-ac-coral peer-checked:border-ac-coral peer-checked:bg-ac-coral/10 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ac-coral">
+                  <Icon size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-ac-coral-dark" />
+                  <span>
+                    <span className="block text-sm font-semibold text-ac-dark">{label}</span>
+                    <span className="mt-0.5 block text-xs leading-5 text-ac-dark-secondary">{description}</span>
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <section
+          ref={stageRef}
+          tabIndex={-1}
+          aria-label={steps.find((step) => step.id === stage)?.label}
+          className="scroll-mt-32 outline-none lg:scroll-mt-24"
+        >
+          {/* Keep both paths mounted so drafts and file work survive switching. */}
+          <div hidden={!editing}><EditSkill platform={platform} onPhaseChange={setEditPhase} /></div>
+          <div hidden={editing}>
+            {state.step === 'describe' && <DescribeStep platform={platform} state={state} update={update} busy={busy} error={error} onSubmit={() => checkFit()} />}
+            {state.step === 'fit' && state.scope && (
+              <FitStep
+                platform={platform}
+                state={state}
+                update={update}
+                busy={busy}
+                error={error}
+                onBuild={build}
+                onBack={() => { setError(''); update({ step: 'describe' }); }}
+                onUseAlternative={() => checkFit(state.scope.alternative)}
+              />
             )}
-          >
-            <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg', mode === value ? 'bg-ac-coral text-white' : 'bg-ac-cream text-ac-dark-secondary')}><Icon size={16} aria-hidden="true" /></span>
-            <span>
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="block text-[14px] font-semibold text-ac-dark">{label}</span>
-                {recommended && <span className="rounded-full bg-ac-coral/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ac-coral-dark">Recommended</span>}
-              </span>
-              <span className="mt-1 block text-[13px] leading-5 text-ac-dark-secondary">{description}</span>
-            </span>
-          </button>
-        ))}
-        </div>
-      </section>
-      {/* Kept mounted, so switching modes doesn't lose an edit in progress. */}
-      <div hidden={!editing}><EditSkill platform={platform} /></div>
-      <div hidden={editing}>
-      {state.step === 'describe' && <DescribeStep platform={platform} state={state} update={update} busy={busy} error={error} onSubmit={() => checkFit()} />}
-      {state.step === 'fit' && state.scope && (
-        <FitStep
-          platform={platform}
-          state={state}
-          update={update}
-          busy={busy}
-          error={error}
-          onBuild={build}
-          onBack={() => { setError(''); update({ step: 'describe' }); }}
-          onUseAlternative={() => checkFit(state.scope.alternative)}
-        />
-      )}
-      {state.step === 'plugin' && state.plugin && (
-        <PluginStep
-          platform={platform}
-          state={state}
-          busy={busy}
-          error={error}
-          onRefine={refine}
-          onRetry={retry}
-          onRebuild={build}
-          onReset={() => { setError(''); setState(EMPTY); }}
-          onRunTests={runTests}
-        />
-      )}
+            {state.step === 'plugin' && state.plugin && (
+              <PluginStep
+                platform={platform}
+                state={state}
+                busy={busy}
+                error={error}
+                onRefine={refine}
+                onRetry={retry}
+                onRebuild={build}
+                onReset={() => { setError(''); setState(EMPTY); }}
+                onRunTests={runTests}
+              />
+            )}
+          </div>
+        </section>
       </div>
-    </>
+      <Stepper steps={steps} current={stage} />
+    </div>
   );
 }
 
@@ -1181,7 +1197,7 @@ export function SkillBuilder() {
       {/* Both builders stay mounted, so switching the selector never stops an in-progress build. */}
       {PLATFORMS.map((value) => (
         <div key={value} hidden={view !== value}>
-          <BuilderFlow platform={value} />
+          <BuilderFlow platform={value} active={view === value} />
         </div>
       ))}
     </div>

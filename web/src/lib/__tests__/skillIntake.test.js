@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeSkillUseCase, intakeReady } from '../skillIntake.js';
+import { composeSkillUseCase, intakeReady, preserveFitAnswers } from '../skillIntake.js';
 
 describe('skill intake', () => {
   it('requires only the guided essentials', () => {
@@ -30,5 +30,20 @@ describe('skill intake', () => {
     const state = { useCase: 'Help managers prepare for weekly pipeline reviews.', audience: 'Sales manager', outputFormat: 'brief', outputNotes: 'Put actions first.' };
     expect(intakeReady(state, 'brief')).toBe(true);
     expect(composeSkillUseCase(state, 'brief')).toContain('Desired output: Brief or page — Put actions first.');
+  });
+
+  it('preserves answers by question when a revised fit check reorders its questions', () => {
+    const previous = [
+      { question: 'Which region?' },
+      { question: 'How many deals?' },
+      { question: 'Which owner?' },
+    ];
+    const next = [
+      { question: 'How many deals?' },
+      { question: 'Which segment?' },
+      { question: 'Which region?' },
+    ];
+    expect(preserveFitAnswers(previous, { 0: 'West', 1: '40', 2: 'All' }, next))
+      .toEqual({ 0: '40', 2: 'West' });
   });
 });

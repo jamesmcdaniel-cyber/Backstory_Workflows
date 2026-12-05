@@ -18,7 +18,8 @@ import { runScriptTests, warmPython } from '../lib/scriptTests';
 import { SetupFiles } from '../components/SetupFiles';
 import { EditSkill } from '../components/EditSkill';
 import { SkillOutputPreview } from '../components/SkillOutputPreview';
-import { composeSkillUseCase, DATA_SOURCES, intakeAudience, intakeHasData, intakeReady, OUTPUT_FORMATS } from '../lib/skillIntake';
+import { SkillDryRun } from '../components/SkillDryRun';
+import { composeSkillUseCase, DATA_SOURCES, intakeAudience, intakeHasData, intakeReady, OUTPUT_FORMATS, preserveFitAnswers } from '../lib/skillIntake';
 
 // One saved session per platform, so switching tabs never loses a build.
 const storageKey = (platform) => (platform === 'claude' ? 'backstory.pluginBuilder' : `backstory.pluginBuilder.${platform}`);
@@ -72,7 +73,8 @@ const FIT = {
 const EMPTY = {
   mode: 'brief', step: 'describe', useCase: '', audience: '', audienceOther: '', cadence: '', goal: '', challenges: '',
   dataSources: [], availableData: '', skillActions: '', outputFormat: '', outputNotes: '', tried: '', setup: '', attachments: [],
-  scope: null, answers: {}, plugin: null, fileStatus: {}, timing: {},
+  scope: null, scopedUseCase: '', answers: {}, plugin: null, fileStatus: {}, timing: {},
+  sampleRequest: '',
 };
 
 const fieldClass = 'w-full rounded-lg border border-ac-light-gray bg-ac-warm-white px-3 py-2.5 text-[14px] leading-6 text-ac-dark outline-none transition-colors focus:border-ac-coral focus:bg-white';
@@ -109,7 +111,7 @@ function blueprintOf(plugin) {
   return blueprint;
 }
 
-function Stepper({ steps, current }) {
+function Stepper({ steps, current, onBack, busy }) {
   const index = Math.max(0, steps.findIndex((step) => step.id === current));
   const active = steps[index];
   return (
@@ -121,23 +123,34 @@ function Stepper({ steps, current }) {
       <div className="hidden rounded-xl border border-ac-light-gray bg-white p-3.5 lg:block">
         <p className="mb-3 px-2 text-sm font-semibold text-ac-dark">Build progress</p>
         <ol aria-label="Skill build steps">
-          {steps.map((step, i) => (
-            <li key={step.id} aria-current={i === index ? 'step' : undefined} className="relative pb-2 last:pb-0">
-              {i < steps.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-[22px] top-9 w-px translate-y-2 bg-ac-light-gray" />}
-              <div className={cn('relative flex items-start gap-2.5 rounded-lg px-2 py-2.5', i === index && 'bg-ac-coral/10')}>
-                <span className={cn(
-                  'grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-semibold',
-                  i < index ? 'border-ac-coral/20 bg-white text-ac-coral-dark' : i === index ? 'border-ac-coral bg-ac-coral text-white' : 'border-ac-light-gray bg-white text-ac-dark-secondary',
-                )}>
-                  {i < index ? <><Check size={15} aria-hidden="true" /><span className="sr-only">Completed</span></> : i + 1}
-                </span>
-                <span>
-                  <span className={cn('block text-sm font-semibold', i === index ? 'text-ac-coral-dark' : 'text-ac-dark')}>{step.label}</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-ac-dark-secondary">{step.detail}</span>
-                </span>
-              </div>
-            </li>
-          ))}
+          {steps.map((step, i) => {
+            const completed = i < index;
+            const Row = completed ? 'button' : 'div';
+            return (
+              <li key={step.id} aria-current={i === index ? 'step' : undefined} className="relative pb-2 last:pb-0">
+                {i < steps.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-[22px] top-9 w-px translate-y-2 bg-ac-light-gray" />}
+                <Row
+                  {...(completed ? { type: 'button', disabled: busy, onClick: () => onBack(step.id), 'aria-label': `Return to ${step.label}` } : {})}
+                  className={cn(
+                    'relative flex w-full items-start gap-2.5 rounded-lg px-2 py-2.5 text-left',
+                    i === index && 'bg-ac-coral/10',
+                    completed && 'enabled:cursor-pointer enabled:hover:bg-ac-coral/10 disabled:opacity-60',
+                  )}
+                >
+                  <span className={cn(
+                    'grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-semibold',
+                    completed ? 'border-ac-coral/20 bg-white text-ac-coral-dark' : i === index ? 'border-ac-coral bg-ac-coral text-white' : 'border-ac-light-gray bg-white text-ac-dark-secondary',
+                  )}>
+                    {completed ? <Check size={15} aria-hidden="true" /> : i + 1}
+                  </span>
+                  <span>
+                    <span className={cn('block text-sm font-semibold', i === index || completed ? 'text-ac-coral-dark' : 'text-ac-dark', completed && 'underline decoration-ac-coral/40 underline-offset-2')}>{step.label}</span>
+                    <span className="mt-0.5 block text-xs leading-5 text-ac-dark-secondary">{step.detail}</span>
+                  </span>
+                </Row>
+              </li>
+            );
+          })}
         </ol>
       </div>
     </aside>
@@ -383,6 +396,14 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <OutputQuestion platform={platform} state={state} update={update} />
           <SkillOutputPreview format={state.outputFormat} audience={intakeAudience(state)} goal={mode === 'guided' ? state.goal : state.useCase} />
+        </div>
+        <div className="mt-5">
+          <SkillDryRun
+            input={{ platform, useCase: composeSkillUseCase(state, mode), cadence: state.cadence, setup: state.setup, format: state.outputFormat }}
+            request={state.sampleRequest}
+            onRequestChange={(sampleRequest) => update({ sampleRequest })}
+            canRun={ready && !busy}
+          />
         </div>
       </section>
 
@@ -672,7 +693,7 @@ function TestsPanel({ platform, plugin, busy, onRunTests }) {
   );
 }
 
-function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild, onReset, onRunTests }) {
+function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild, onReset, onRunTests, onSampleRequestChange }) {
   const chatgpt = platform === 'chatgpt';
   const host = PLATFORM_LABEL[platform];
   const { plugin, fileStatus } = state;
@@ -683,6 +704,13 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
   const files = useMemo(() => allPluginFiles(plugin), [plugin]);
   const validation = useMemo(() => (writing ? null : validatePlugin(plugin)), [plugin, writing]);
   const firstPrompt = plugin.testPrompts[0];
+  const skillMd = files[skillMdPath(plugin)] || '';
+  const previewInstructions = [
+    skillMd,
+    JSON.stringify(plugin.settings || {}).slice(0, 2500),
+    Object.entries(plugin.files || {}).filter(([path]) => path.endsWith('/framework.md')).map(([, content]) => content.slice(0, 4000)).join('\n'),
+  ].join('\n\n').slice(0, 22000);
+  const format = plugin.output === 'chat' ? 'chat' : ['ranked', 'table'].includes(state.outputFormat) ? state.outputFormat : 'brief';
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_290px]">
       <div className="min-w-0 space-y-5">
@@ -696,6 +724,21 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
           <p className="mt-1.5 text-[14px] leading-6 text-ac-dark-secondary">{plugin.summary}</p>
           {plugin.question && <blockquote className="mt-3 border-l-2 border-ac-coral pl-3 text-[14px] italic leading-6 text-ac-dark">{plugin.question}</blockquote>}
 
+          <div hidden={writing || busy || !skillMd} className="mt-4">
+            <SkillDryRun
+              built
+              input={{
+                platform,
+                format,
+                useCase: state.scopedUseCase || state.useCase,
+                answers: (state.scope?.questions || []).map((item, index) => ({ question: item.question, answer: state.answers[index] || '' })),
+                skillInstructions: previewInstructions,
+              }}
+              request={state.sampleRequest}
+              onRequestChange={onSampleRequestChange}
+              canRun={!writing && !busy && Boolean(skillMd)}
+            />
+          </div>
           {busy && state.timing?.phase === 'design' ? (
             <BuildProgress noun={NOUN[platform]} timing={state.timing} className="mt-4" />
           ) : writing ? (
@@ -812,11 +855,25 @@ function BuilderFlow({ platform, active }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editPhase, setEditPhase] = useState('upload');
+  const [editBusy, setEditBusy] = useState(false);
   const update = (patch) => setState((current) => ({ ...current, ...patch }));
   const mode = state.mode;
   const editing = mode === 'edit';
   const steps = editing ? EDIT_STEPS : BUILD_STEPS;
   const stage = editing ? (editPhase === 'review' ? 'editing' : editPhase) : state.step;
+  const navigationBusy = editing ? editBusy : busy
+    || Object.values(state.fileStatus).includes('writing')
+    || Object.values(state.plugin?.tests || {}).some((test) => TESTING.has(test.status));
+
+  function returnToStep(step) {
+    if (navigationBusy) return;
+    if (editing) {
+      setEditPhase(step);
+      return;
+    }
+    setError('');
+    update({ step });
+  }
 
   // Survives a trip to the connect guide and back, since a built plugin costs minutes to redo.
   useEffect(() => {
@@ -854,7 +911,7 @@ function BuilderFlow({ platform, active }) {
   // The files go with the fit check and the design; the file writers work from the design.
   const withFiles = () => ((state.attachments || []).length ? { attachments: state.attachments.map(({ name, content }) => ({ name, content })) } : {});
 
-  const base = (useCase = state.useCase) => ({
+  const base = (useCase = state.scopedUseCase || state.useCase) => ({
     platform,
     useCase,
     audience: state.audience || undefined,
@@ -869,7 +926,13 @@ function BuilderFlow({ platform, active }) {
     const submittedUseCase = useCase || composeSkillUseCase(state, intakeMode);
     update({ timing: {} });
     return run({ stage: 'scope', ...base(submittedUseCase), ...withFiles(), answers: undefined }, (scope) => {
-      update({ useCase: submittedUseCase, scope, answers: {}, step: 'fit' });
+      setState((current) => ({
+        ...current,
+        scopedUseCase: submittedUseCase,
+        scope,
+        answers: preserveFitAnswers(current.scope?.questions, current.answers, scope.questions),
+        step: 'fit',
+      }));
       recordAssistantEvent('plugin_builder_scope', { fit: scope.fit, platform, startPath: intakeMode, outputFormat: state.outputFormat });
     });
   }
@@ -1063,9 +1126,13 @@ function BuilderFlow({ platform, active }) {
           className="scroll-mt-32 outline-none lg:scroll-mt-24"
         >
           {/* Keep both paths mounted so drafts and file work survive switching. */}
-          <div hidden={!editing}><EditSkill platform={platform} onPhaseChange={setEditPhase} /></div>
+          <div hidden={!editing}>
+            <EditSkill platform={platform} phase={editPhase} setPhase={setEditPhase} onBusyChange={setEditBusy} />
+          </div>
           <div hidden={editing}>
-            {state.step === 'describe' && <DescribeStep platform={platform} state={state} update={update} busy={busy} error={error} onSubmit={() => checkFit()} />}
+            <div hidden={state.step !== 'describe'}>
+              <DescribeStep platform={platform} state={state} update={update} busy={busy} error={error} onSubmit={() => checkFit()} />
+            </div>
             {state.step === 'fit' && state.scope && (
               <FitStep
                 platform={platform}
@@ -1074,7 +1141,7 @@ function BuilderFlow({ platform, active }) {
                 busy={busy}
                 error={error}
                 onBuild={build}
-                onBack={() => { setError(''); update({ step: 'describe' }); }}
+                onBack={() => returnToStep('describe')}
                 onUseAlternative={() => checkFit(state.scope.alternative)}
               />
             )}
@@ -1089,12 +1156,13 @@ function BuilderFlow({ platform, active }) {
                 onRebuild={build}
                 onReset={() => { setError(''); setState(EMPTY); }}
                 onRunTests={runTests}
+                onSampleRequestChange={(sampleRequest) => update({ sampleRequest })}
               />
             )}
           </div>
         </section>
       </div>
-      <Stepper steps={steps} current={stage} />
+      <Stepper steps={steps} current={stage} onBack={returnToStep} busy={navigationBusy} />
     </div>
   );
 }

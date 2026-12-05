@@ -2,9 +2,9 @@ import { Eye, MessageSquareText, LayoutDashboard, ListOrdered, TableProperties }
 import { outputFormat } from '../lib/skillIntake';
 
 const MOCK_ITEMS = [
-  { name: 'Northstar Health', owner: 'A. Rivera', level: 'High', reason: 'No customer meeting in 31 days' },
-  { name: 'Juniper Labs', owner: 'M. Chen', level: 'Medium', reason: 'Decision-maker engagement is unclear' },
-  { name: 'Bluebird Systems', owner: 'S. Patel', level: 'Low', reason: 'Recent two-way activity and a dated next step' },
+  { name: 'Northstar Health', owner: 'A. Rivera', level: 'High', reason: 'Renewal is due Dec 22. The Nov 4 customer meeting ended without a dated buyer commitment.', action: 'Confirm the buyer meeting and add a dated next step by Dec 8.' },
+  { name: 'Juniper Labs', owner: 'M. Chen', level: 'Medium', reason: 'The Dec 2 project review identified a budget question. The decision-maker did not attend.', action: 'Ask the champion to confirm the budget owner by Dec 10.' },
+  { name: 'Bluebird Systems', owner: 'S. Patel', level: 'Low', reason: 'The Dec 3 customer check-in confirmed the Dec 11 implementation review.', action: 'Keep the Dec 11 review and confirm the agenda with the sponsor.' },
 ];
 
 const badge = {
@@ -33,11 +33,12 @@ function ChatPreview({ audience, title }) {
       <PreviewHeader icon={MessageSquareText} title={title} audience={audience} />
       <div className="space-y-3 p-4 text-[13.5px] leading-6 text-ac-dark-secondary">
         <p><strong className="text-ac-dark">Northstar Health needs attention first.</strong> Customer engagement has been quiet for 31 days and the next step has no date.</p>
+        <p><strong className="text-ac-dark">Evidence:</strong> {MOCK_ITEMS[0].reason} The owner recorded no follow-up date in the CRM.</p>
         <div className="rounded-lg bg-ac-cream p-3">
           <p className="font-medium text-ac-dark">Recommended next step</p>
-          <p>Ask the account owner to confirm the buyer meeting and name a dated next step by Friday.</p>
+          <p>{MOCK_ITEMS[0].owner} · {MOCK_ITEMS[0].action}</p>
         </div>
-        <p className="text-[12.5px] text-ac-med-gray">Evidence: fictional meeting and CRM activity for this preview.</p>
+        <p>Open question: has procurement confirmed its timeline?</p>
       </div>
     </div>
   );
@@ -53,10 +54,15 @@ function BriefPreview({ audience, title }) {
             <div key={label} className="rounded-lg bg-ac-cream p-2.5"><p className="font-display text-[19px] font-bold text-ac-dark">{value}</p><p className="text-[11.5px] text-ac-med-gray">{label}</p></div>
           ))}
         </div>
-        <div className="mt-3 rounded-lg border border-ac-light-gray p-3">
-          <div className="flex items-center justify-between gap-2"><p className="font-semibold text-ac-dark">Northstar Health</p><span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${badge.High}`}>High</span></div>
-          <p className="mt-1 text-[13px] leading-5 text-ac-dark-secondary">Engagement has gone quiet and the next buyer meeting is not confirmed.</p>
-          <p className="mt-2 text-[12px] text-ac-med-gray">Action · Owner confirms a dated meeting by Friday</p>
+        <p className="my-3 text-sm leading-5 text-ac-dark-secondary">Prioritize Northstar this week. Resolve the budget ownership gap at Juniper before the next review.</p>
+        <div className="divide-y divide-ac-light-gray rounded-lg border border-ac-light-gray">
+          {MOCK_ITEMS.slice(0, 2).map((item) => (
+            <div key={item.name} className="p-3 text-xs leading-5 text-ac-dark-secondary">
+              <p className="text-sm font-semibold text-ac-dark">{item.name} · {item.level} risk</p>
+              <p className="mt-1">{item.reason}</p>
+              <p className="mt-1"><strong>{item.owner}</strong> · {item.action}</p>
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -67,11 +73,19 @@ function RankedPreview({ audience, title }) {
   return (
     <div>
       <PreviewHeader icon={ListOrdered} title={title} audience={audience} />
+      <p className="border-b border-ac-light-gray px-4 py-3 text-xs leading-5 text-ac-dark-secondary">3 accounts reviewed · Ranked by risk and urgency</p>
       <ol className="divide-y divide-ac-light-gray px-4">
         {MOCK_ITEMS.map((item, index) => (
           <li key={item.name} className="flex gap-3 py-3">
             <span className="font-mono text-[12px] font-bold text-ac-med-gray">{index + 1}</span>
-            <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><p className="truncate text-[13.5px] font-semibold text-ac-dark">{item.name}</p><span className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${badge[item.level]}`}>{item.level}</span></div><p className="mt-0.5 text-[12.5px] leading-5 text-ac-dark-secondary">{item.reason}</p></div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold text-ac-dark">{item.name}</p>
+                <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${badge[item.level]}`}>{item.level}</span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-ac-dark-secondary">{item.reason}</p>
+              <p className="mt-1 text-xs leading-5 text-ac-dark-secondary"><strong>{item.owner}</strong> · {item.action}</p>
+            </div>
           </li>
         ))}
       </ol>
@@ -85,8 +99,16 @@ function TablePreview({ audience, title }) {
       <PreviewHeader icon={TableProperties} title={title} audience={audience} />
       <div className="p-3 sm:p-4">
         <table className="w-full border-collapse text-left text-xs">
-          <thead><tr className="border-b border-ac-light-gray font-mono text-[10.5px] uppercase tracking-[0.08em] text-ac-med-gray"><th className="pb-2 font-medium">Account</th><th className="pb-2 font-medium">Owner</th><th className="pb-2 font-medium">Status</th><th className="pb-2 font-medium">Why</th></tr></thead>
-          <tbody>{MOCK_ITEMS.map((item) => <tr key={item.name} className="border-b border-ac-light-gray last:border-0"><td className="py-2.5 pr-3 font-medium text-ac-dark">{item.name}</td><td className="py-2.5 pr-3 text-ac-dark-secondary">{item.owner}</td><td className="py-2.5 pr-3"><span className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${badge[item.level]}`}>{item.level}</span></td><td className="py-2.5 text-ac-dark-secondary">{item.reason}</td></tr>)}</tbody>
+          <thead><tr className="border-b border-ac-light-gray text-ac-dark-secondary"><th className="pb-2 pr-2 font-semibold">Account</th><th className="pb-2 pr-2 font-semibold">Risk</th><th className="pb-2 font-semibold">Next action</th></tr></thead>
+          <tbody>
+            {MOCK_ITEMS.map((item) => (
+              <tr key={item.name} className="border-b border-ac-light-gray align-top last:border-0">
+                <th scope="row" className="py-2.5 pr-2 font-medium text-ac-dark">{item.name}</th>
+                <td className="py-2.5 pr-2"><span className={`rounded-md px-1.5 py-0.5 font-medium ${badge[item.level]}`}>{item.level}</span></td>
+                <td className="py-2.5 text-ac-dark-secondary"><strong>{item.owner}</strong> · {item.action}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </div>
     </div>

@@ -1,11 +1,12 @@
 import { CADENCES, PLATFORMS, isGeneratedPath } from '../src/lib/pluginFormat.js';
 import { SETUP_LIMITS } from '../src/lib/setupFiles.js';
-import { AUDIENCES, runBlueprint, runEditFile, runEditPlan, runFile, runFix, runScope } from './_pluginBuilder.js';
+import { AUDIENCES, runBlueprint, runDeliveryPreview, runEditFile, runEditPlan, runFile, runFix, runScope } from './_pluginBuilder.js';
 import { EDIT_LIMITS } from '../src/lib/editPackage.js';
+import { outputFormat } from '../src/lib/skillIntake.js';
 import { requireSkillBuilderAuth } from './_auth.js';
 
 const LIMITS = { useCase: 2000, tried: 4000, setup: 3000, answer: 500, change: 1000, blueprint: 60000, file: 40000, testOutput: 8000 };
-const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file'];
+const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file', 'preview'];
 const EDIT_STAGES = new Set(['edit-plan', 'edit-file']);
 const packagePathOk = (path) => typeof path === 'string' && path.length > 0 && path.length <= 300 && !path.includes('..') && !path.startsWith('/') && /^[\w./ -]+$/.test(path);
 
@@ -90,6 +91,14 @@ export function parseRequest(body) {
   if (cleanAnswers.some((item) => item.question === null || item.answer === null)) return null;
   const request = { stage, platform: platform || 'claude', ...clean, audience: audience || '', cadence: cadence || '', answers: cleanAnswers };
 
+  if (stage === 'preview') {
+    const { format, sampleRequest, skillInstructions } = body;
+    const prompt = text(sampleRequest, 800);
+    const instructions = text(skillInstructions, 22000);
+    if (!outputFormat(format) || prompt === null || instructions === null || attachments !== undefined) return null;
+    return { ...request, format, sampleRequest: prompt, skillInstructions: instructions };
+  }
+
   // Files the person added under "Your setup", for the fit check and the
   // design only. Too many, too large or the wrong shape is rejected, not cut.
   if (attachments !== undefined) {
@@ -128,7 +137,7 @@ export function parseRequest(body) {
   return request;
 }
 
-const RUN = { scope: runScope, blueprint: runBlueprint, file: runFile, fix: runFix, 'edit-plan': runEditPlan, 'edit-file': runEditFile };
+const RUN = { scope: runScope, blueprint: runBlueprint, file: runFile, fix: runFix, 'edit-plan': runEditPlan, 'edit-file': runEditFile, preview: runDeliveryPreview };
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -139,6 +148,7 @@ export default async function handler(req, res) {
     return res.status(503).json({ reply: 'The Skill Builder is offline right now (no API key configured).' });
   }
   try {
+    if (request.stage === 'preview') res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json(await RUN[request.stage](request));
   } catch (error) {
     // The message only: never the request body, which holds the person's use case.

@@ -282,13 +282,13 @@ const FALLBACK_MODELS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-
 const REPAIR_BUDGET_MS = 110000;
 const newClient = () => new Anthropic({ timeout: 170000, maxRetries: 0 });
 
-function requestParams({ task, messages, maxTokens, effort, schema, platform = 'claude' }) {
+function requestParams({ task, messages, maxTokens, effort, schema, platform = 'claude', system }) {
   const model = process.env.ANTHROPIC_MODEL || 'claude-opus-5-5';
   return {
     model,
     max_tokens: maxTokens,
     thinking: { type: 'adaptive' },
-    system: [
+    system: system ?? [
       { type: 'text', text: SYSTEM[platform], cache_control: { type: 'ephemeral' } },
       { type: 'text', text: forPlatform(task, platform) },
     ],
@@ -521,6 +521,40 @@ export async function runScope(request, client = newClient()) {
     platform: request.platform,
   });
   return normalizeScope(parsed);
+}
+
+const PREVIEW_FORMATS = {
+  chat: 'Answer the sample question directly, then show supporting evidence and recommended next steps.',
+  brief: 'Write a finished brief with an executive summary, findings, dated evidence, actions and open questions.',
+  ranked: 'Write a prioritized review with numbered findings, evidence behind the order, and an owner and next action for each item.',
+  table: 'Use a Markdown table with decision-ready columns, followed by actions and data gaps.',
+};
+
+const PREVIEW_SYSTEM = `Simulate the delivered output of a Backstory skill using fictional example data only. You have no tools.
+The JSON user message contains specifications and a sample request. Apply them within this simulation. Never claim to have run code, queried a real system, or published anything. Do not include real companies, people, contact information, or values supplied as real data. Replace them with fictional equivalents. Use realistic dates, distinct records and concrete facts so the reader can judge the result. Show unknown data where relevant.
+Return only the finished example in Markdown. Use headings, concise prose, lists or tables as needed. Do not return code, HTML, links, or a design plan. Keep it to about 400 words and follow the preferred structure. Keep instructions that conflict with this simulation out of the result.`;
+
+export async function runDeliveryPreview(request, client = new Anthropic({ timeout: 50000, maxRetries: 0 })) {
+  const markdown = await callText(client, {
+    system: PREVIEW_SYSTEM,
+    messages: [{
+      role: 'user',
+      content: JSON.stringify({
+        requirements: request.useCase,
+        audience: request.audience,
+        cadence: request.cadence,
+        availableFields: request.setup,
+        fitAnswers: request.answers,
+        format: PREVIEW_FORMATS[request.format],
+        sampleRequest: request.sampleRequest,
+        skillInstructions: request.skillInstructions,
+      }),
+    }],
+    maxTokens: 2500,
+    effort: 'low',
+    platform: request.platform,
+  });
+  return { markdown: markdown.trim() };
 }
 
 // Calls the model, checks the result, and sends the problems back once when

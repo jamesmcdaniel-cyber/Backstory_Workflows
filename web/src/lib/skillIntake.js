@@ -36,6 +36,19 @@ export function intakeReady(state, mode = 'brief') {
   return String(state.useCase || '').trim().length >= 12;
 }
 
+export function preserveFitAnswers(previousQuestions = [], previousAnswers, nextQuestions) {
+  const questionKey = (item) => item.question.trim().toLowerCase();
+  const answersByQuestion = new Map(previousQuestions.map((item, index) => [
+    questionKey(item), previousAnswers[index],
+  ]));
+  const answers = {};
+  nextQuestions.forEach((item, index) => {
+    const answer = answersByQuestion.get(questionKey(item));
+    if (answer) answers[index] = answer;
+  });
+  return answers;
+}
+
 const line = (label, value) => {
   const clean = String(value || '').trim();
   return clean ? `${label}: ${clean}` : '';

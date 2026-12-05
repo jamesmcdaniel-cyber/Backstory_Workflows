@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import handler, { parseRequest } from '../plugin-builder.js';
 import { createSession, SESSION_COOKIE } from '../_auth.js';
-import { blueprintProblems, composeSettings, editProblems, fileTask, finalizeFile, fixedFile, normalizeBlueprint, normalizeEditPlan, normalizeScope, runBlueprint, runEditFile, runEditPlan, runFile, runFix, runScope } from '../_pluginBuilder.js';
+import { blueprintProblems, composeSettings, editProblems, fileTask, finalizeFile, fixedFile, normalizeBlueprint, normalizeEditPlan, normalizeScope, runBlueprint, runDeliveryPreview, runEditFile, runEditPlan, runFile, runFix, runScope } from '../_pluginBuilder.js';
 
 const goodBlueprint = {
   name: 'Claude Renewal Risk Brief',
@@ -66,6 +66,29 @@ function authenticatedHeaders() {
 }
 
 afterEach(() => vi.unstubAllEnvs());
+
+describe('delivery previews', () => {
+  const input = { stage: 'preview', platform: 'chatgpt', useCase: 'Rank renewal risks', format: 'ranked', sampleRequest: 'Focus on West', skillInstructions: 'Include a dated action for each account.' };
+
+  it('validates the format and bounds the sample inputs', () => {
+    expect(parseRequest(input)).toMatchObject(input);
+    expect(parseRequest({ ...input, format: 'html' })).toBeNull();
+    expect(parseRequest({ ...input, sampleRequest: 'x'.repeat(801) })).toBeNull();
+    expect(parseRequest({ ...input, attachments: [] })).toBeNull();
+  });
+
+  it('generates a simulated result from the request and draft instructions without calling tools', async () => {
+    const create = vi.fn().mockResolvedValue({ stop_reason: 'end_turn', content: [{ type: 'text', text: '# West renewals' }] });
+    await expect(runDeliveryPreview(parseRequest(input), { beta: { messages: { create } } })).resolves.toEqual({ markdown: '# West renewals' });
+    const options = create.mock.calls[0][0];
+    expect(options.system).toContain('fictional example data only');
+    expect(options.tools).toBeUndefined();
+    expect(JSON.parse(options.messages[0].content)).toMatchObject({
+      sampleRequest: input.sampleRequest,
+      skillInstructions: input.skillInstructions,
+    });
+  });
+});
 
 const blueprint = () => normalizeBlueprint(goodBlueprint);
 

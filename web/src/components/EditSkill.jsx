@@ -130,7 +130,7 @@ const STATUS_ICON = {
 };
 
 /** The "Edit an existing skill" path of the Skill Builder. */
-export function EditSkill({ platform, onPhaseChange }) {
+export function EditSkill({ platform, phase, setPhase, onBusyChange }) {
   const [pkg, setPkg] = useState(null);
   const [reading, setReading] = useState(false);
   const [change, setChange] = useState('');
@@ -139,14 +139,9 @@ export function EditSkill({ platform, onPhaseChange }) {
   const [edited, setEdited] = useState({});
   const [fileStatus, setFileStatus] = useState({});
   const [tests, setTests] = useState([]);
-  const [phase, setPhase] = useState('upload'); // upload → plan → editing → review
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fixRounds, setFixRounds] = useState(0);
-
-  useEffect(() => {
-    onPhaseChange(phase);
-  }, [onPhaseChange, phase]);
 
   const version = pkg ? nextPatch(pkg.version) : null;
   const finalFiles = useMemo(() => (pkg ? applyVersion(pkg, { ...pkg.files, ...edited }, version) : {}), [pkg, edited, version]);
@@ -163,6 +158,13 @@ export function EditSkill({ platform, onPhaseChange }) {
   };
   const blocking = checks.filter((item) => !item.passed && !preexisting(item));
   const testsRunning = tests.some((test) => test.status === 'running' || test.status === 'waiting');
+  const navigationBusy = busy || reading || phase === 'editing' || testsRunning || Object.values(fileStatus).includes('writing');
+  useEffect(() => {
+    onBusyChange(navigationBusy);
+  }, [navigationBusy, onBusyChange]);
+  useEffect(() => {
+    if (phase === 'upload' || phase === 'plan') setError('');
+  }, [phase]);
   const ready = phase === 'review' && !testsRunning && checks.length > 0 && blocking.length === 0 && tests.every((test) => test.status === 'passed');
 
   async function onFiles(list) {
@@ -256,6 +258,8 @@ export function EditSkill({ platform, onPhaseChange }) {
     setPhase('editing');
     setError('');
     setFixRounds(0);
+    setFileStatus({});
+    setTests([]);
     const contents = await Promise.all(plan.changes.map((item) => editFile(item.path, pkg.files)));
     const next = Object.fromEntries(plan.changes.map((item, index) => [item.path, contents[index]]).filter(([, content]) => content !== null));
     setEdited(next);
@@ -363,13 +367,13 @@ export function EditSkill({ platform, onPhaseChange }) {
           )}
           <p className={cn(eyebrowClass, 'mb-1.5 mt-4')}>Files to change</p>
           <ul className="space-y-2">
-            {plan.changes.map((item) => (
+          {plan.changes.map((item) => (
               <li key={item.path} className="rounded-lg border border-ac-light-gray p-3">
                 <div className="flex items-center gap-2">
                   {phase !== 'plan' && (STATUS_ICON[fileStatus[item.path]] || STATUS_ICON.done)}
                   <code className="font-mono text-[12.5px] text-ac-dark">{item.path}</code>
                   {!pkg.files[item.path] && <span className="rounded bg-ac-cream px-1.5 font-mono text-[10.5px] uppercase text-ac-med-gray">new</span>}
-                  {fileStatus[item.path] === 'error' && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => retry(item.path)}><RefreshCw size={13} /> Retry</Button>}
+                  {phase === 'review' && fileStatus[item.path] === 'error' && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => retry(item.path)}><RefreshCw size={13} /> Retry</Button>}
                 </div>
                 <p className="mt-1 text-[13px] leading-5 text-ac-dark-secondary">{item.what}</p>
               </li>

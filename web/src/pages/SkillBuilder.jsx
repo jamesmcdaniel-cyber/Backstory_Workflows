@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileText, ListChecks, Loader2, Lock, RefreshCw, Upload, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Download, FileText, LibraryBig, ListChecks, Loader2, Lock, RefreshCw, Upload, X } from 'lucide-react';
+import claudeLogo from '@lobehub/icons-static-svg/icons/claude-color.svg';
+import chatGptLogo from '@lobehub/icons-static-svg/icons/openai.svg';
 import { SectionHero } from '../components/SectionHero';
 import { ChatGptInstallSteps, PluginInstallSteps } from '../components/PluginInstallSteps';
 import { BuildProgress } from '../components/BuildProgress';
@@ -34,10 +36,10 @@ const OUTPUT_LABEL = { chat: 'Answers in chat', brief: 'Publishes a page' };
 // Both tabs build a skill. Claude's comes in the ZIP shape Claude installs
 // (under Customize > Plugins); ChatGPT's is a ChatGPT skill.
 const NOUN = { claude: 'skill', chatgpt: 'skill' };
-const steps = (platform) => [
-  { id: 'describe', label: 'Your use case' },
-  { id: 'fit', label: 'Fit check' },
-  { id: 'plugin', label: `Your ${NOUN[platform]}` },
+const BUILD_STEPS = [
+  { id: 'describe', label: 'Define the outcome', detail: 'Audience, data and delivery' },
+  { id: 'fit', label: 'Confirm the fit', detail: 'Capabilities and guardrails' },
+  { id: 'plugin', label: 'Build and verify', detail: 'Files, BCA checks and download' },
 ];
 
 const STARTERS = [
@@ -51,7 +53,7 @@ const STARTERS = [
 
 const START_PATHS = [
   { value: 'brief', label: 'Write a brief', description: 'Describe the use case and outcome in your own words.', icon: FileText },
-  { value: 'guided', label: 'Answer guided questions', description: 'Work through audience, goal, data, behavior and output.', icon: ListChecks },
+  { value: 'guided', label: 'Answer guided questions', description: 'Work through audience, goal, data, behavior and output.', icon: ListChecks, recommended: true },
   { value: 'edit', label: 'Upload and modify', description: 'Start from a Claude plugin or ChatGPT skill you already have.', icon: Upload },
 ];
 
@@ -101,20 +103,40 @@ function blueprintOf(plugin) {
   return blueprint;
 }
 
-function Stepper({ current, platform }) {
-  const STEPS = steps(platform);
-  const index = STEPS.findIndex((step) => step.id === current);
+function Stepper({ current }) {
+  const index = BUILD_STEPS.findIndex((step) => step.id === current);
+  const active = BUILD_STEPS[Math.max(index, 0)];
   return (
-    <ol className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Progress">
-      {STEPS.map((step, i) => (
-        <li key={step.id} aria-current={i === index ? 'step' : undefined} className="flex items-center gap-2">
-          <span className={cn('grid h-6 w-6 place-items-center rounded-md font-mono text-[11px] font-bold', i < index ? 'bg-ac-coral/15 text-ac-coral-dark' : i === index ? 'bg-ac-coral text-white' : 'bg-ac-cream text-ac-med-gray')}>
-            {i < index ? <Check size={13} /> : i + 1}
-          </span>
-          <span className={cn('font-mono text-[12px] font-medium uppercase tracking-[0.08em]', i === index ? 'text-ac-dark' : 'text-ac-med-gray')}>{step.label}</span>
-        </li>
-      ))}
-    </ol>
+    <section className="mb-6" aria-label="Build progress">
+      <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-ac-coral-dark">Build progress</p>
+          <p className="mt-0.5 text-[14px] text-ac-dark-secondary">Three clear stages from use case to installable skill.</p>
+        </div>
+        <p className="text-[14px] font-medium text-ac-dark">Step {index + 1} of {BUILD_STEPS.length} · {active.label}</p>
+      </div>
+      <ol className="overflow-hidden rounded-xl border border-ac-light-gray bg-white md:grid md:grid-cols-3 md:divide-x md:divide-ac-light-gray" aria-label="Skill build steps">
+        {BUILD_STEPS.map((step, i) => (
+          <li
+            key={step.id}
+            aria-current={i === index ? 'step' : undefined}
+            className={cn(
+              'flex items-center gap-3 border-b border-ac-light-gray px-4 py-3.5 last:border-b-0 md:border-b-0',
+              i === index && 'bg-ac-coral/10',
+              i < index && 'bg-ac-warm-white',
+            )}
+          >
+            <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-full font-mono text-[12px] font-bold', i < index ? 'bg-ac-success text-white' : i === index ? 'bg-ac-coral text-white' : 'bg-ac-cream text-ac-med-gray')}>
+              {i < index ? <Check size={15} aria-hidden="true" /> : i + 1}
+            </span>
+            <span>
+              <span className={cn('block text-[14px] font-semibold', i === index ? 'text-ac-coral-dark' : i < index ? 'text-ac-dark' : 'text-ac-dark-secondary')}>{step.label}</span>
+              <span className="mt-0.5 block text-[12.5px] leading-5 text-ac-med-gray">{step.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -988,8 +1010,19 @@ function BuilderFlow({ platform }) {
   const editing = mode === 'edit';
   return (
     <>
-      <div className="mb-6 grid gap-2 md:grid-cols-3" role="radiogroup" aria-label="Choose how to start">
-        {START_PATHS.map(({ value, label, description, icon: Icon }) => (
+      {!editing && (
+        <div ref={stepsRef} tabIndex={-1} className="scroll-mt-24 outline-none">
+          <Stepper current={state.step} />
+        </div>
+      )}
+      <section className="mb-6" aria-labelledby={`starting-point-${platform}`}>
+        <div className="mb-3">
+          <p className="font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-ac-coral-dark">Starting point</p>
+          <h2 id={`starting-point-${platform}`} className="mt-1 font-display text-[20px] font-bold text-ac-dark">How would you like to begin?</h2>
+          <p className="mt-1 text-[14px] leading-6 text-ac-dark-secondary">Choose the input you already have. Every path joins the same fit check and build process.</p>
+        </div>
+        <div className="grid gap-2 md:grid-cols-3" role="radiogroup" aria-label="Choose how to start">
+        {START_PATHS.map(({ value, label, description, icon: Icon, recommended }) => (
           <button
             key={value}
             type="button"
@@ -1000,22 +1033,25 @@ function BuilderFlow({ platform }) {
               recordAssistantEvent('plugin_builder_start_path', { platform, path: value });
             }}
             className={cn(
-              'flex items-start gap-3 rounded-xl border p-4 text-left transition-colors',
-              mode === value ? 'border-ac-coral bg-ac-coral/10' : 'border-ac-light-gray bg-white hover:border-ac-coral',
+              'relative flex min-h-[108px] items-start gap-3 rounded-xl border p-4 text-left transition-colors',
+              mode === value ? 'border-ac-coral bg-ac-coral/10 shadow-sm' : 'border-ac-light-gray bg-white hover:border-ac-coral hover:bg-ac-warm-white',
             )}
           >
             <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg', mode === value ? 'bg-ac-coral text-white' : 'bg-ac-cream text-ac-dark-secondary')}><Icon size={16} aria-hidden="true" /></span>
-            <span><span className="block text-[14px] font-semibold text-ac-dark">{label}</span><span className="mt-0.5 block text-[12.5px] leading-5 text-ac-dark-secondary">{description}</span></span>
+            <span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="block text-[14px] font-semibold text-ac-dark">{label}</span>
+                {recommended && <span className="rounded-full bg-ac-coral/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ac-coral-dark">Recommended</span>}
+              </span>
+              <span className="mt-1 block text-[13px] leading-5 text-ac-dark-secondary">{description}</span>
+            </span>
           </button>
         ))}
-      </div>
+        </div>
+      </section>
       {/* Kept mounted, so switching modes doesn't lose an edit in progress. */}
       <div hidden={!editing}><EditSkill platform={platform} /></div>
       <div hidden={editing}>
-      <div ref={stepsRef} tabIndex={-1} className="scroll-mt-24 outline-none">
-        <Stepper current={state.step} platform={platform} />
-      </div>
-
       {state.step === 'describe' && <DescribeStep platform={platform} state={state} update={update} busy={busy} error={error} onSubmit={() => checkFit()} />}
       {state.step === 'fit' && state.scope && (
         <FitStep
@@ -1047,14 +1083,84 @@ function BuilderFlow({ platform }) {
   );
 }
 
-const PLATFORM_NOTE = {
-  claude: 'A Claude skill: upload the ZIP in Claude under Customize > Plugins. It also syncs to Claude Code.',
-  chatgpt: 'A ChatGPT skill: upload it under Skills in ChatGPT, with Backstory connected.',
-  library: 'Skills Backstory Studio built, checked and verified, for Claude and ChatGPT.',
-};
-// The page's tabs: build for each platform, or download a verified skill.
+const PLATFORM_OPTIONS = [
+  {
+    value: 'claude',
+    label: 'Claude',
+    description: 'Plugin ZIP for the Claude app and Claude Code',
+    logo: claudeLogo,
+  },
+  {
+    value: 'chatgpt',
+    label: 'ChatGPT',
+    description: 'Skill ZIP for ChatGPT with Backstory connected',
+    logo: chatGptLogo,
+  },
+];
+
+function PlatformSelector({ value, onChange, onLibrary }) {
+  const libraryActive = value === 'library';
+  return (
+    <section className="mb-7 overflow-hidden rounded-2xl border border-ac-light-gray bg-white shadow-card" aria-labelledby="target-platform-heading">
+      <div className="grid gap-5 p-5 lg:grid-cols-[minmax(210px,0.65fr)_minmax(0,1.5fr)_auto] lg:items-center lg:p-6">
+        <div>
+          <p className="font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-ac-coral-dark">Target platform</p>
+          <h2 id="target-platform-heading" className="mt-1 font-display text-[21px] font-bold text-ac-dark">Where will people use it?</h2>
+          <p className="mt-1 text-[14px] leading-6 text-ac-dark-secondary">Choose once; the builder handles the right package and install guide.</p>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Choose Claude or ChatGPT">
+          {PLATFORM_OPTIONS.map((option) => {
+            const selected = value === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onChange(option.value)}
+                className={cn(
+                  'flex min-h-[92px] items-center gap-4 rounded-xl border p-4 text-left transition-colors',
+                  selected ? 'border-ac-coral bg-ac-coral/10 shadow-sm' : 'border-ac-light-gray bg-ac-warm-white hover:border-ac-coral hover:bg-white',
+                )}
+              >
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-ac-light-gray bg-white">
+                  <img src={option.logo} alt="" aria-hidden="true" className="h-6 w-6" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-[16px] font-semibold text-ac-dark">{option.label}</span>
+                    {selected && <Check size={16} className="shrink-0 text-ac-coral-dark" aria-hidden="true" />}
+                  </span>
+                  <span className="mt-0.5 block text-[13px] leading-5 text-ac-dark-secondary">{option.description}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="lg:border-l lg:border-ac-light-gray lg:pl-5">
+          <button
+            type="button"
+            onClick={onLibrary}
+            aria-current={libraryActive ? 'page' : undefined}
+            className={cn(
+              'inline-flex min-h-11 items-center gap-2 rounded-lg border px-3.5 py-2 text-[14px] font-semibold transition-colors',
+              libraryActive ? 'border-ac-coral bg-ac-coral/10 text-ac-coral-dark' : 'border-ac-light-gray bg-white text-ac-dark hover:border-ac-coral',
+            )}
+          >
+            <LibraryBig size={17} aria-hidden="true" /> Verified library ({SKILL_LIBRARY.length})
+          </button>
+        </div>
+      </div>
+      <div className="border-t border-ac-light-gray bg-ac-warm-white px-5 py-2.5 text-[12px] leading-5 text-ac-med-gray lg:px-6">
+        Claude and ChatGPT logos are trademarks of their respective owners and identify the selected destination only.
+      </div>
+    </section>
+  );
+}
+
 const VIEWS = [...PLATFORMS, 'library'];
-const VIEW_LABEL = { ...Object.fromEntries(PLATFORMS.map((value) => [value, `For ${PLATFORM_LABEL[value]}`])), library: `Verified library (${SKILL_LIBRARY.length})` };
 
 export function SkillBuilder() {
   const [params, setParams] = useSearchParams();
@@ -1064,36 +1170,17 @@ export function SkillBuilder() {
     <div className="container-page">
       <SectionHero
         eyebrow="Skill Builder"
-        title="Start with the outcome. Build the skill second."
-        subtitle="Tell us who needs help, what they want to achieve, the data they can use and what a useful result looks like. Start with a written brief, answer guided questions, or upload a skill to modify. The builder checks the use case against Backstory before it proposes a solution."
+        title="One builder for Claude and ChatGPT."
+        subtitle="Choose where the skill will run, define the outcome, confirm the Backstory fit, then build and verify the right package — all in one guided flow."
         image="meeting-bg-05.jpg"
       />
-      <div className="mb-6 flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-ac-light-gray" role="tablist" aria-label="Build a skill or download a verified one">
-        {VIEWS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            id={`platform-${value}`}
-            aria-selected={view === value}
-            aria-controls={`platform-panel-${value}`}
-            onClick={() => choose(value)}
-            className={cn(
-              '-mb-px border-b-2 px-1 pb-2.5 font-mono text-[12.5px] font-medium uppercase tracking-[0.06em] transition-colors',
-              view === value ? 'border-ac-coral text-ac-coral-dark' : 'border-transparent text-ac-dark-secondary hover:text-ac-coral-dark',
-            )}
-          >
-            {VIEW_LABEL[value]}
-          </button>
-        ))}
-        <p className="pb-2.5 text-[12.5px] leading-5 text-ac-med-gray sm:ml-auto">{PLATFORM_NOTE[view]}</p>
-      </div>
-      <div id="platform-panel-library" role="tabpanel" aria-labelledby="platform-library" hidden={view !== 'library'}>
+      <PlatformSelector value={view} onChange={choose} onLibrary={() => choose('library')} />
+      <div hidden={view !== 'library'}>
         <SkillLibrary />
       </div>
-      {/* Both builders stay mounted, so a build keeps going on the tab you left. */}
+      {/* Both builders stay mounted, so switching the selector never stops an in-progress build. */}
       {PLATFORMS.map((value) => (
-        <div key={value} id={`platform-panel-${value}`} role="tabpanel" aria-labelledby={`platform-${value}`} hidden={view !== value}>
+        <div key={value} hidden={view !== value}>
           <BuilderFlow platform={value} />
         </div>
       ))}

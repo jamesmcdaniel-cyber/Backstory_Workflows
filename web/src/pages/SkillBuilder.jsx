@@ -14,6 +14,7 @@ import { cn } from '../lib/cn';
 import { pluginBuilderRequest, recordAssistantEvent } from '../lib/assistant';
 import { BRIEF_KIT, PLATFORMS, PLATFORM_LABEL, pluginPaths, pluginScripts, skillMdPath, testPlan, validatePlugin } from '../lib/pluginFormat';
 import { allPluginFiles, downloadPlugin } from '../lib/pluginPackage';
+import { skillRuntimeFiles } from '../lib/skillRuntimeFiles';
 import { runScriptTests, warmPython } from '../lib/scriptTests';
 import { SetupFiles } from '../components/SetupFiles';
 import { EditSkill } from '../components/EditSkill';
@@ -704,6 +705,7 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
   const writing = testing || plugin.plan.some((item) => fileStatus[item.path] !== 'done');
   const failed = plugin.plan.some((item) => fileStatus[item.path] === 'error');
   const files = useMemo(() => allPluginFiles(plugin), [plugin]);
+  const runtimeFiles = useMemo(() => skillRuntimeFiles(plugin, files), [plugin, files]);
   const validation = useMemo(() => (writing ? null : validatePlugin(plugin)), [plugin, writing]);
   const firstPrompt = plugin.testPrompts[0];
   const skillMd = files[skillMdPath(plugin)] || '';
@@ -735,6 +737,7 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
                 useCase: state.scopedUseCase || state.useCase,
                 answers: (state.scope?.questions || []).map((item, index) => ({ question: item.question, answer: state.answers[index] || '' })),
                 skillInstructions: previewInstructions,
+                files: runtimeFiles,
               }}
               request={state.sampleRequest}
               onRequestChange={onSampleRequestChange}
@@ -750,14 +753,7 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
             <BuildProgress noun={NOUN[platform]} timing={state.timing} className="mt-4" />
           ) : writing ? (
             <Progress noun={NOUN[platform]} plugin={plugin} fileStatus={fileStatus} timing={state.timing} onRetry={onRetry} testing={testing} />
-          ) : validation.valid ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <Button onClick={() => { downloadPlugin(plugin); recordAssistantEvent('plugin_builder_download', { fileCount: Object.keys(files).length, output: plugin.output, platform }); }}>
-                <Download size={15} /> Download {host} skill ZIP
-              </Button>
-              <CopyButton text={files[skillMdPath(plugin)]} label="Copy SKILL.md" />
-            </div>
-          ) : (
+          ) : !validation.valid && (
             <div role="alert" className="mt-4 rounded-lg bg-ac-coral/10 p-3 text-[13.5px] leading-6 text-ac-coral-dark">
               <p className="font-semibold">This draft isn't ready to install, so the download is off.</p>
               <ul className="mt-1 list-disc pl-5">{validation.errors.map((item) => <li key={item}>{item}</li>)}</ul>
@@ -767,7 +763,55 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
           {failed && !busy && <ErrorNote message="Some files couldn't be written. Retry them above." />}
         </div>
 
-        <FileBrowser plugin={plugin} files={files} fileStatus={fileStatus} />
+        <form
+          className="surface-card p-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (change.trim() && !busy && !writing) onRefine(change.trim(), () => setChange(''));
+          }}
+        >
+          <label htmlFor={`plugin-change-${platform}`} className={cn(eyebrowClass, 'block')}>Edit and rerun</label>
+          <textarea
+            id={`plugin-change-${platform}`}
+            ref={changeRef}
+            rows={3}
+            maxLength={1000}
+            className={fieldClass}
+            value={change}
+            onChange={(event) => setChange(event.target.value)}
+            placeholder="Add a region filter, flag deals quiet for 21 days instead, run it on Fridays… or paste what went wrong when you tried it."
+          />
+          <ErrorNote message={error} />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button type="submit" size="sm" disabled={!change.trim() || busy || writing}>Update skill</Button>
+            {!writing && !busy && skillMd && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => {
+                testRef.current?.scrollIntoView({ block: 'start' });
+                testRef.current?.focus({ preventScroll: true });
+              }}>Back to run</Button>
+            )}
+            {busy ? <Busy>Updating the design…</Busy> : <Button type="button" variant="ghost" size="sm" onClick={onReset}>Start over</Button>}
+          </div>
+        </form>
+
+        {!busy && validation?.valid && (
+          <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-5">
+            <p className="text-sm font-semibold text-ac-dark">Ready to install in {host}?</p>
+            <Button variant="secondary" onClick={() => { downloadPlugin(plugin); recordAssistantEvent('plugin_builder_download', { fileCount: Object.keys(files).length, output: plugin.output, platform }); }}>
+              <Download size={15} /> Download {host} skill ZIP
+            </Button>
+          </div>
+        )}
+
+        {!writing && (
+          <details className="surface-card p-5">
+            <summary className="cursor-pointer text-sm font-semibold text-ac-dark">Generated skill files</summary>
+            <div className="mt-4 space-y-3">
+              <CopyButton text={files[skillMdPath(plugin)]} label="Copy SKILL.md" />
+              <FileBrowser plugin={plugin} files={files} fileStatus={fileStatus} />
+            </div>
+          </details>
+        )}
       </div>
 
       <div className="min-w-0 space-y-5">
@@ -778,9 +822,13 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
             : <PluginInstallSteps name={plugin.name} version={plugin.version} needsCode={plugin.output === 'brief'} tryIt="Start a new chat and try a prompt below." />}
         </section>
 
-        <TestsPanel platform={platform} plugin={plugin} busy={busy || writing} onRunTests={onRunTests} />
-
-        {!writing && <TestPlanPanel plugin={plugin} />}
+        <details className="surface-card p-5">
+          <summary className="cursor-pointer text-sm font-semibold text-ac-dark">Package tests and BCA assessment</summary>
+          <div className="mt-4 space-y-4">
+            <TestsPanel platform={platform} plugin={plugin} busy={busy || writing} onRunTests={onRunTests} />
+            {!writing && <TestPlanPanel plugin={plugin} />}
+          </div>
+        </details>
 
         {plugin.testPrompts.length > 0 && (
           <section className="surface-card p-5">
@@ -828,37 +876,6 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
               : "These check the skill's format, links and tool use. They don't run it against your data, so judge a few runs with its rubric (evals/rubric.md) before you share it."}</p>
           </section>
         )}
-
-        <form
-          className="surface-card p-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (change.trim() && !busy && !writing) onRefine(change.trim(), () => setChange(''));
-          }}
-        >
-          <label htmlFor={`plugin-change-${platform}`} className={cn(eyebrowClass, 'block')}>Change something</label>
-          <textarea
-            id={`plugin-change-${platform}`}
-            ref={changeRef}
-            rows={3}
-            maxLength={1000}
-            className={fieldClass}
-            value={change}
-            onChange={(event) => setChange(event.target.value)}
-            placeholder="Add a region filter, flag deals quiet for 21 days instead, run it on Fridays… or paste what went wrong when you tried it."
-          />
-          <ErrorNote message={error} />
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button type="submit" size="sm" disabled={!change.trim() || busy || writing}>Update my {NOUN[platform]}</Button>
-            {!writing && !busy && skillMd && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => {
-                testRef.current?.scrollIntoView({ block: 'start' });
-                testRef.current?.focus({ preventScroll: true });
-              }}>Back to skill test</Button>
-            )}
-            {busy ? <Busy>Updating the design…</Busy> : <Button type="button" variant="ghost" size="sm" onClick={onReset}>Start over</Button>}
-          </div>
-        </form>
       </div>
     </div>
   );

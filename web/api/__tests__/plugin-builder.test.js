@@ -156,9 +156,9 @@ describe('parseRequest', () => {
 
 describe('/api/plugin-builder', () => {
   it('rejects wrong methods and invalid bodies', async () => {
-    const get = mockRes();
-    await handler({ method: 'GET' }, get);
-    expect(get.statusCode).toBe(405);
+    const unsupported = mockRes();
+    await handler({ method: 'PUT' }, unsupported);
+    expect(unsupported.statusCode).toBe(405);
     const bad = mockRes();
     await handler({ method: 'POST', headers: authenticatedHeaders(), body: {} }, bad);
     expect(bad.statusCode).toBe(400);

@@ -63,16 +63,17 @@ function evidenceText(result) {
   return redacted.length > TOOL_RESULT_LIMIT ? redacted.slice(0, TOOL_RESULT_LIMIT) + ' [excerpt truncated]' : redacted;
 }
 
-function connection(token) {
+function connection(headers, demo = false) {
   const deadline = AbortSignal.timeout(45000);
   const client = new Client({ name: 'backstory-skill-builder-live-test', version: '1.0.0' });
   const endpoint = new URL(BACKSTORY_MCP_URL);
   const transport = new StreamableHTTPClientTransport(endpoint, {
-    requestInit: { headers: { Authorization: 'Bearer ' + token }, redirect: 'error' },
+    requestInit: { headers, redirect: 'error' },
     fetch: async (url, init) => {
       if (String(url) !== endpoint.href) throw new Error('Unexpected Backstory endpoint');
       const signals = [deadline, init?.signal].filter(Boolean);
       const response = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.any(signals) });
+      if (demo && [401, 403].includes(response.status)) throw new LiveRunError(503, 'The Backstory demo connection needs attention.');
       if (response.status === 401) throw new LiveRunError(409, 'Reconnect Backstory to run another live test.');
       if (response.status === 403) throw new LiveRunError(403, 'Backstory denied access. Check the permissions on your Backstory account.');
       return response;
@@ -96,7 +97,28 @@ async function tryRead(client, name, args) {
 }
 
 export async function readLiveEvidence(token, recordIds, requestedTools, createConnection = connection) {
-  const client = createConnection(token);
+  return readEvidence(createConnection({ Authorization: 'Bearer ' + token }), recordIds, requestedTools);
+}
+
+export function demoConfig(env = process.env) {
+  const clientId = env.BACKSTORY_DEMO_MCP_CLIENT_ID?.trim();
+  const secret = env.BACKSTORY_DEMO_MCP_CLIENT_SECRET?.trim();
+  const recordIds = readRecordSelection(env.BACKSTORY_DEMO_RECORD_IDS?.split(/[,\s]+/).filter(Boolean));
+  return clientId && secret && recordIds ? { headers: { 'PAI-Client-Id': clientId, 'PAI-Client-Secret': secret }, recordIds } : null;
+}
+
+export async function readDemoEvidence(config, requestedTools, createConnection = connection) {
+  try {
+    return await readEvidence(createConnection(config.headers, true), config.recordIds, requestedTools);
+  } catch (error) {
+    if (error instanceof LiveRunError && error.status === 422) {
+      throw new LiveRunError(422, 'Backstory returned no usable evidence for the configured demo records.');
+    }
+    throw error;
+  }
+}
+
+async function readEvidence(client, recordIds, requestedTools) {
   const used = new Set();
   try {
     await client.connect();

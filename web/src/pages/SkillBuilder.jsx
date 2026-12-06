@@ -116,7 +116,7 @@ function Stepper({ steps, current, onBack, busy }) {
   const index = Math.max(0, steps.findIndex((step) => step.id === current));
   const active = steps[index];
   return (
-    <nav className="sticky top-[72px] z-10 order-first self-start bg-white lg:-mt-6 lg:pb-3 lg:pt-6" aria-label="Build progress">
+    <nav className="sticky top-[72px] z-10 order-first self-start bg-white lg:static lg:shrink-0 lg:self-stretch" aria-label="Build progress">
       <div className="flex items-center gap-3 border-b border-ac-light-gray py-2 lg:hidden">
         <span className="rounded-full bg-ac-coral/10 px-3 py-1 text-sm font-semibold text-ac-coral-dark">Step {index + 1} of {steps.length}</span>
         <span className="text-sm font-semibold text-ac-dark" aria-current="step">{active.label}</span>
@@ -815,7 +815,7 @@ function PluginSidebar({ platform, plugin, hidden, busy, writing, validation, on
   const host = PLATFORM_LABEL[platform];
   const chatgpt = platform === 'chatgpt';
   return (
-    <aside hidden={hidden} aria-label="Skill installation and checks" className="order-last min-w-0 space-y-5 break-words lg:mt-2">
+    <aside hidden={hidden} aria-label="Skill installation and checks" className="order-last min-w-0 space-y-5 break-words lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-0.5 lg:pb-1">
       <section className="surface-card p-5">
         <h2 className={eyebrowClass}>Add it to {host}</h2>
         {chatgpt
@@ -1200,7 +1200,7 @@ function BuilderFlow({ platform, active }) {
           </div>
         </section>
       </div>
-      <div className="contents lg:block lg:min-w-0">
+      <div className="contents lg:sticky lg:top-24 lg:flex lg:max-h-[calc(100dvh-7rem)] lg:min-w-0 lg:flex-col lg:gap-4 lg:self-start">
         <Stepper steps={steps} current={stage} onBack={returnToStep} busy={navigationBusy} />
         {plugin && (
           <PluginSidebar platform={platform} plugin={plugin} hidden={editing} busy={busy} writing={writing} validation={validation} onRunTests={runTests} />

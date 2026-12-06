@@ -116,7 +116,7 @@ function Stepper({ steps, current, onBack, busy }) {
   const index = Math.max(0, steps.findIndex((step) => step.id === current));
   const active = steps[index];
   return (
-    <aside className="sticky top-[72px] z-10 order-first self-start bg-white lg:top-24 lg:order-last lg:bg-transparent" aria-label="Build progress">
+    <nav className="sticky top-[72px] z-10 order-first self-start bg-white lg:-mt-6 lg:pb-3 lg:pt-6" aria-label="Build progress">
       <div className="flex items-center gap-3 border-b border-ac-light-gray py-2 lg:hidden">
         <span className="rounded-full bg-ac-coral/10 px-3 py-1 text-sm font-semibold text-ac-coral-dark">Step {index + 1} of {steps.length}</span>
         <span className="text-sm font-semibold text-ac-dark" aria-current="step">{active.label}</span>
@@ -154,7 +154,7 @@ function Stepper({ steps, current, onBack, busy }) {
           })}
         </ol>
       </div>
-    </aside>
+    </nav>
   );
 }
 
@@ -694,20 +694,15 @@ function TestsPanel({ platform, plugin, busy, onRunTests }) {
   );
 }
 
-function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild, onReset, onRunTests, onSampleRequestChange }) {
-  const chatgpt = platform === 'chatgpt';
+function PluginStep({ platform, state, busy, error, testing, writing, validation, onRefine, onRetry, onRebuild, onReset, onSampleRequestChange }) {
   const host = PLATFORM_LABEL[platform];
   const { plugin, fileStatus } = state;
   const [change, setChange] = useState('');
   const changeRef = useRef(null);
   const testRef = useRef(null);
-  const testing = pluginScripts(plugin).some((item) => TESTING.has(plugin.tests?.[item.name]?.status));
-  const writing = testing || plugin.plan.some((item) => fileStatus[item.path] !== 'done');
   const failed = plugin.plan.some((item) => fileStatus[item.path] === 'error');
   const files = useMemo(() => allPluginFiles(plugin), [plugin]);
   const runtimeFiles = useMemo(() => skillRuntimeFiles(plugin, files), [plugin, files]);
-  const validation = useMemo(() => (writing ? null : validatePlugin(plugin)), [plugin, writing]);
-  const firstPrompt = plugin.testPrompts[0];
   const skillMd = files[skillMdPath(plugin)] || '';
   const previewInstructions = [
     skillMd,
@@ -716,169 +711,173 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
   ].join('\n\n').slice(0, 22000);
   const format = plugin.output === 'chat' ? 'chat' : ['ranked', 'table'].includes(state.outputFormat) ? state.outputFormat : 'brief';
   return (
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_290px]">
-      <div className="min-w-0 space-y-5">
-        <div className="surface-card p-6">
-          <div className="flex flex-wrap gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-ac-dark-secondary">
-            <span className="rounded-md bg-ac-cream px-2 py-0.5">v{plugin.version}</span>
-            <span className="rounded-md bg-ac-cream px-2 py-0.5">{CADENCE_LABEL[plugin.cadence]}</span>
-            <span className="rounded-md bg-ac-cream px-2 py-0.5">{OUTPUT_LABEL[plugin.output]}</span>
-          </div>
-          <h2 className="mt-3 break-words font-display text-[20px] font-bold text-ac-dark">{plugin.title}</h2>
-          <p className="mt-1.5 text-[14px] leading-6 text-ac-dark-secondary">{plugin.summary}</p>
-          {plugin.question && <blockquote className="mt-3 border-l-2 border-ac-coral pl-3 text-[14px] italic leading-6 text-ac-dark">{plugin.question}</blockquote>}
-
-          <div ref={testRef} hidden={writing || busy || !skillMd} tabIndex={-1} className="mt-4 scroll-mt-24 outline-none">
-            <SkillDryRun
-              built
-              title={plugin.title}
-              input={{
-                platform,
-                format,
-                useCase: state.scopedUseCase || state.useCase,
-                answers: (state.scope?.questions || []).map((item, index) => ({ question: item.question, answer: state.answers[index] || '' })),
-                skillInstructions: previewInstructions,
-                files: runtimeFiles,
-              }}
-              request={state.sampleRequest}
-              onRequestChange={onSampleRequestChange}
-              tools={plugin.tools || []}
-              onEdit={() => {
-                changeRef.current?.scrollIntoView({ block: 'center' });
-                changeRef.current?.focus({ preventScroll: true });
-              }}
-              canRun={!writing && !busy && Boolean(skillMd)}
-            />
-          </div>
-          {busy && state.timing?.phase === 'design' ? (
-            <BuildProgress noun={NOUN[platform]} timing={state.timing} className="mt-4" />
-          ) : writing ? (
-            <Progress noun={NOUN[platform]} plugin={plugin} fileStatus={fileStatus} timing={state.timing} onRetry={onRetry} testing={testing} />
-          ) : !validation.valid && (
-            <div role="alert" className="mt-4 rounded-lg bg-ac-coral/10 p-3 text-[13.5px] leading-6 text-ac-coral-dark">
-              <p className="font-semibold">This draft isn't ready to install, so the download is off.</p>
-              <ul className="mt-1 list-disc pl-5">{validation.errors.map((item) => <li key={item}>{item}</li>)}</ul>
-              <Button className="mt-3" size="sm" disabled={busy} onClick={onRebuild}><RefreshCw size={14} /> Build it again</Button>
-            </div>
-          )}
-          {failed && !busy && <ErrorNote message="Some files couldn't be written. Retry them above." />}
+    <div className="min-w-0 space-y-5">
+      <div className="surface-card p-6">
+        <div className="flex flex-wrap gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-ac-dark-secondary">
+          <span className="rounded-md bg-ac-cream px-2 py-0.5">v{plugin.version}</span>
+          <span className="rounded-md bg-ac-cream px-2 py-0.5">{CADENCE_LABEL[plugin.cadence]}</span>
+          <span className="rounded-md bg-ac-cream px-2 py-0.5">{OUTPUT_LABEL[plugin.output]}</span>
         </div>
+        <h2 className="mt-3 break-words font-display text-[20px] font-bold text-ac-dark">{plugin.title}</h2>
+        <p className="mt-1.5 text-[14px] leading-6 text-ac-dark-secondary">{plugin.summary}</p>
+        {plugin.question && <blockquote className="mt-3 border-l-2 border-ac-coral pl-3 text-[14px] italic leading-6 text-ac-dark">{plugin.question}</blockquote>}
 
-        <form
-          className="surface-card p-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (change.trim() && !busy && !writing) onRefine(change.trim(), () => setChange(''));
-          }}
-        >
-          <label htmlFor={`plugin-change-${platform}`} className={cn(eyebrowClass, 'block')}>Edit and rerun</label>
-          <textarea
-            id={`plugin-change-${platform}`}
-            ref={changeRef}
-            rows={3}
-            maxLength={1000}
-            className={fieldClass}
-            value={change}
-            onChange={(event) => setChange(event.target.value)}
-            placeholder="Add a region filter, flag deals quiet for 21 days instead, run it on Fridays… or paste what went wrong when you tried it."
+        <div ref={testRef} hidden={writing || busy || !skillMd} tabIndex={-1} className="mt-4 scroll-mt-24 outline-none">
+          <SkillDryRun
+            built
+            title={plugin.title}
+            input={{
+              platform,
+              format,
+              useCase: state.scopedUseCase || state.useCase,
+              answers: (state.scope?.questions || []).map((item, index) => ({ question: item.question, answer: state.answers[index] || '' })),
+              skillInstructions: previewInstructions,
+              files: runtimeFiles,
+            }}
+            request={state.sampleRequest}
+            onRequestChange={onSampleRequestChange}
+            tools={plugin.tools || []}
+            onEdit={() => {
+              changeRef.current?.scrollIntoView({ block: 'center' });
+              changeRef.current?.focus({ preventScroll: true });
+            }}
+            canRun={!writing && !busy && Boolean(skillMd)}
           />
-          <ErrorNote message={error} />
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button type="submit" size="sm" disabled={!change.trim() || busy || writing}>Update skill</Button>
-            {!writing && !busy && skillMd && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => {
-                testRef.current?.scrollIntoView({ block: 'start' });
-                testRef.current?.focus({ preventScroll: true });
-              }}>Back to run</Button>
-            )}
-            {busy ? <Busy>Updating the design…</Busy> : <Button type="button" variant="ghost" size="sm" onClick={onReset}>Start over</Button>}
-          </div>
-        </form>
-
-        {!busy && validation?.valid && (
-          <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-5">
-            <p className="text-sm font-semibold text-ac-dark">Ready to install in {host}?</p>
-            <Button variant="secondary" onClick={() => { downloadPlugin(plugin); recordAssistantEvent('plugin_builder_download', { fileCount: Object.keys(files).length, output: plugin.output, platform }); }}>
-              <Download size={15} /> Download {host} skill ZIP
-            </Button>
+        </div>
+        {busy && state.timing?.phase === 'design' ? (
+          <BuildProgress noun={NOUN[platform]} timing={state.timing} className="mt-4" />
+        ) : writing ? (
+          <Progress noun={NOUN[platform]} plugin={plugin} fileStatus={fileStatus} timing={state.timing} onRetry={onRetry} testing={testing} />
+        ) : !validation.valid && (
+          <div role="alert" className="mt-4 rounded-lg bg-ac-coral/10 p-3 text-[13.5px] leading-6 text-ac-coral-dark">
+            <p className="font-semibold">This draft isn't ready to install, so the download is off.</p>
+            <ul className="mt-1 list-disc pl-5">{validation.errors.map((item) => <li key={item}>{item}</li>)}</ul>
+            <Button className="mt-3" size="sm" disabled={busy} onClick={onRebuild}><RefreshCw size={14} /> Build it again</Button>
           </div>
         )}
-
-        {!writing && (
-          <details className="surface-card p-5">
-            <summary className="cursor-pointer text-sm font-semibold text-ac-dark">Generated skill files</summary>
-            <div className="mt-4 space-y-3">
-              <CopyButton text={files[skillMdPath(plugin)]} label="Copy SKILL.md" />
-              <FileBrowser plugin={plugin} files={files} fileStatus={fileStatus} />
-            </div>
-          </details>
-        )}
+        {failed && !busy && <ErrorNote message="Some files couldn't be written. Retry them above." />}
       </div>
 
-      <div className="min-w-0 space-y-5">
-        <section className="surface-card p-5">
-          <h2 className={eyebrowClass}>Add it to {host}</h2>
-          {chatgpt
-            ? <ChatGptInstallSteps name={plugin.name} />
-            : <PluginInstallSteps name={plugin.name} version={plugin.version} needsCode={plugin.output === 'brief'} tryIt="Start a new chat and try a prompt below." />}
-        </section>
+      <form
+        className="surface-card p-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (change.trim() && !busy && !writing) onRefine(change.trim(), () => setChange(''));
+        }}
+      >
+        <label htmlFor={`plugin-change-${platform}`} className={cn(eyebrowClass, 'block')}>Edit and rerun</label>
+        <textarea
+          id={`plugin-change-${platform}`}
+          ref={changeRef}
+          rows={3}
+          maxLength={1000}
+          className={fieldClass}
+          value={change}
+          onChange={(event) => setChange(event.target.value)}
+          placeholder="Add a region filter, flag deals quiet for 21 days instead, run it on Fridays… or paste what went wrong when you tried it."
+        />
+        <ErrorNote message={error} />
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button type="submit" size="sm" disabled={!change.trim() || busy || writing}>Update skill</Button>
+          {!writing && !busy && skillMd && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => {
+              testRef.current?.scrollIntoView({ block: 'start' });
+              testRef.current?.focus({ preventScroll: true });
+            }}>Back to run</Button>
+          )}
+          {busy ? <Busy>Updating the design…</Busy> : <Button type="button" variant="ghost" size="sm" onClick={onReset}>Start over</Button>}
+        </div>
+      </form>
 
+      {!busy && validation?.valid && (
+        <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-5">
+          <p className="text-sm font-semibold text-ac-dark">Ready to install in {host}?</p>
+          <Button variant="secondary" onClick={() => { downloadPlugin(plugin); recordAssistantEvent('plugin_builder_download', { fileCount: Object.keys(files).length, output: plugin.output, platform }); }}>
+            <Download size={15} /> Download {host} skill ZIP
+          </Button>
+        </div>
+      )}
+
+      {!writing && (
         <details className="surface-card p-5">
-          <summary className="cursor-pointer text-sm font-semibold text-ac-dark">Package tests and BCA assessment</summary>
-          <div className="mt-4 space-y-4">
-            <TestsPanel platform={platform} plugin={plugin} busy={busy || writing} onRunTests={onRunTests} />
-            {!writing && <TestPlanPanel plugin={plugin} />}
+          <summary className="cursor-pointer text-sm font-semibold text-ac-dark">Generated skill files</summary>
+          <div className="mt-4 space-y-3">
+            <CopyButton text={files[skillMdPath(plugin)]} label="Copy SKILL.md" />
+            <FileBrowser plugin={plugin} files={files} fileStatus={fileStatus} />
           </div>
         </details>
-
-        {plugin.testPrompts.length > 0 && (
-          <section className="surface-card p-5">
-            <h2 className={eyebrowClass}>Try it</h2>
-            <ul className="space-y-2.5">
-              {plugin.testPrompts.map((prompt) => (
-                <li key={prompt} className="rounded-lg bg-ac-cream p-3">
-                  <p className="text-[13.5px] leading-5 text-ac-dark">{prompt}</p>
-                  <CopyButton className="mt-2" text={prompt} />
-                </li>
-              ))}
-            </ul>
-            {plugin.cadence !== 'on_request' && firstPrompt && (
-              <p className="mt-3 text-[12.5px] leading-5 text-ac-med-gray">
-                {chatgpt
-                  ? `To run it on a schedule, create a scheduled task in ChatGPT with this prompt: "${String(plugin.settings?.schedule?.promptTemplate || '')}". Run the task once by hand before you rely on it.`
-                  : 'After the first good run, Claude offers to schedule it. Use "Run now" on the scheduled task once before you rely on it.'}
-              </p>
-            )}
-          </section>
-        )}
-
-        {plugin.limits.length > 0 && (
-          <section className="surface-card p-5">
-            <h2 className={eyebrowClass}>Check when you read the output</h2>
-            <ul className="list-disc space-y-1.5 pl-5 text-[13.5px] leading-6 text-ac-dark-secondary">
-              {plugin.limits.map((item) => <li key={item}>{item}</li>)}
-            </ul>
-          </section>
-        )}
-
-        {validation && (
-          <section className="surface-card p-5">
-            <h2 className={eyebrowClass}>Checks</h2>
-            <ul className="space-y-1.5 text-[13px] leading-5 text-ac-dark-secondary">
-              {validation.checks.map((item) => (
-                <li key={item.name} className="flex items-start gap-2">
-                  {item.passed ? <Check size={14} className="mt-0.5 shrink-0 text-ac-success" /> : <X size={14} className="mt-0.5 shrink-0 text-ac-coral-dark" />}
-                  <span><strong className="font-medium text-ac-dark">{item.name}.</strong> {item.detail}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-[12px] leading-5 text-ac-med-gray">{chatgpt
-              ? "These check the skill's format, links and tool use. They don't run it against your data, so try it on a few real runs before you share it."
-              : "These check the skill's format, links and tool use. They don't run it against your data, so judge a few runs with its rubric (evals/rubric.md) before you share it."}</p>
-          </section>
-        )}
-      </div>
+      )}
     </div>
+  );
+}
+
+function PluginSidebar({ platform, plugin, hidden, busy, writing, validation, onRunTests }) {
+  const host = PLATFORM_LABEL[platform];
+  const chatgpt = platform === 'chatgpt';
+  return (
+    <aside hidden={hidden} aria-label="Skill installation and checks" className="order-last min-w-0 space-y-5 break-words lg:mt-2">
+      <section className="surface-card p-5">
+        <h2 className={eyebrowClass}>Add it to {host}</h2>
+        {chatgpt
+          ? <ChatGptInstallSteps name={plugin.name} />
+          : <PluginInstallSteps name={plugin.name} version={plugin.version} needsCode={plugin.output === 'brief'} tryIt="Start a new chat and try a prompt below." />}
+      </section>
+
+      <details className="surface-card p-5">
+        <summary className="cursor-pointer text-sm font-semibold text-ac-dark">Package tests and BCA assessment</summary>
+        <div className="mt-4 space-y-4">
+          <TestsPanel platform={platform} plugin={plugin} busy={busy || writing} onRunTests={onRunTests} />
+          {!writing && <TestPlanPanel plugin={plugin} />}
+        </div>
+      </details>
+
+      {plugin.testPrompts.length > 0 && (
+        <section className="surface-card p-5">
+          <h2 className={eyebrowClass}>Try it</h2>
+          <ul className="space-y-2.5">
+            {plugin.testPrompts.map((prompt) => (
+              <li key={prompt} className="rounded-lg bg-ac-cream p-3">
+                <p className="text-[13.5px] leading-5 text-ac-dark">{prompt}</p>
+                <CopyButton className="mt-2" text={prompt} />
+              </li>
+            ))}
+          </ul>
+          {plugin.cadence !== 'on_request' && plugin.testPrompts[0] && (
+            <p className="mt-3 text-[12.5px] leading-5 text-ac-med-gray">
+              {chatgpt
+                ? `To run it on a schedule, create a scheduled task in ChatGPT with this prompt: "${String(plugin.settings?.schedule?.promptTemplate || '')}". Run the task once by hand before you rely on it.`
+                : 'After the first good run, Claude offers to schedule it. Use "Run now" on the scheduled task once before you rely on it.'}
+            </p>
+          )}
+        </section>
+      )}
+
+      {plugin.limits.length > 0 && (
+        <section className="surface-card p-5">
+          <h2 className={eyebrowClass}>Check when you read the output</h2>
+          <ul className="list-disc space-y-1.5 pl-5 text-[13.5px] leading-6 text-ac-dark-secondary">
+            {plugin.limits.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </section>
+      )}
+
+      {validation && (
+        <section className="surface-card p-5">
+          <h2 className={eyebrowClass}>Checks</h2>
+          <ul className="space-y-1.5 text-[13px] leading-5 text-ac-dark-secondary">
+            {validation.checks.map((item) => (
+              <li key={item.name} className="flex items-start gap-2">
+                {item.passed ? <Check size={14} className="mt-0.5 shrink-0 text-ac-success" /> : <X size={14} className="mt-0.5 shrink-0 text-ac-coral-dark" />}
+                <span><strong className="font-medium text-ac-dark">{item.name}.</strong> {item.detail}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[12px] leading-5 text-ac-med-gray">{chatgpt
+            ? "These check the skill's format, links and tool use. They don't run it against your data, so try it on a few real runs before you share it."
+            : "These check the skill's format, links and tool use. They don't run it against your data, so judge a few runs with its rubric (evals/rubric.md) before you share it."}</p>
+        </section>
+      )}
+    </aside>
   );
 }
 
@@ -893,6 +892,10 @@ function BuilderFlow({ platform, active }) {
   const editing = mode === 'edit';
   const steps = editing ? EDIT_STEPS : BUILD_STEPS;
   const stage = editing ? (editPhase === 'review' ? 'editing' : editPhase) : state.step;
+  const plugin = state.step === 'plugin' ? state.plugin : null;
+  const testing = Boolean(plugin && pluginScripts(plugin).some((item) => TESTING.has(plugin.tests?.[item.name]?.status)));
+  const writing = testing || Boolean(plugin?.plan.some((item) => state.fileStatus[item.path] !== 'done'));
+  const validation = useMemo(() => (plugin && !writing ? validatePlugin(plugin) : null), [plugin, writing]);
   const navigationBusy = editing ? editBusy : busy
     || Object.values(state.fileStatus).includes('writing')
     || Object.values(state.plugin?.tests || {}).some((test) => TESTING.has(test.status));
@@ -1122,7 +1125,8 @@ function BuilderFlow({ platform, active }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_232px] xl:gap-7">
+    <div className={cn('grid gap-5 lg:grid-cols-[minmax(0,1fr)_232px] xl:gap-7',
+      plugin && !editing && 'xl:grid-cols-[minmax(0,1fr)_288px]')}>
       <div className="min-w-0">
         <fieldset className="mb-5 min-w-0">
           <legend className="mb-2 text-sm font-semibold text-ac-dark">How would you like to start?</legend>
@@ -1177,24 +1181,31 @@ function BuilderFlow({ platform, active }) {
                 onUseAlternative={() => checkFit(state.scope.alternative)}
               />
             )}
-            {state.step === 'plugin' && state.plugin && (
+            {plugin && (
               <PluginStep
                 platform={platform}
                 state={state}
                 busy={busy}
                 error={error}
+                testing={testing}
+                writing={writing}
+                validation={validation}
                 onRefine={refine}
                 onRetry={retry}
                 onRebuild={build}
                 onReset={() => { setError(''); setState(EMPTY); }}
-                onRunTests={runTests}
                 onSampleRequestChange={(sampleRequest) => update({ sampleRequest })}
               />
             )}
           </div>
         </section>
       </div>
-      <Stepper steps={steps} current={stage} onBack={returnToStep} busy={navigationBusy} />
+      <div className="contents lg:block lg:min-w-0">
+        <Stepper steps={steps} current={stage} onBack={returnToStep} busy={navigationBusy} />
+        {plugin && (
+          <PluginSidebar platform={platform} plugin={plugin} hidden={editing} busy={busy} writing={writing} validation={validation} onRunTests={runTests} />
+        )}
+      </div>
     </div>
   );
 }

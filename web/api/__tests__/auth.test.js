@@ -82,8 +82,11 @@ describe('Backstory auth endpoints', () => {
       query: { live: '1', returnTo: '/#/skill-builder?for=chatgpt&liveTest=1' },
     }, start);
     const transaction = cookieValue(start.headers['set-cookie'], OAUTH_COOKIE);
-    const state = new URL(start.headers.location).searchParams.get('state');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ access_token: 'live-test-token', expires_in: 300, token_type: 'Bearer' })));
+    const params = new URL(start.headers.location).searchParams;
+    expect(params.get('resource')).toBe('https://mcp.backstory.ai/mcp');
+    const state = params.get('state');
+    const fetch = vi.fn().mockResolvedValue(Response.json({ access_token: 'live-test-token', expires_in: 300, token_type: 'Bearer' }));
+    vi.stubGlobal('fetch', fetch);
     const callback = mockRes();
     await callbackHandler({
       method: 'GET',
@@ -91,6 +94,7 @@ describe('Backstory auth endpoints', () => {
       query: { state, code: 'test-code' },
     }, callback);
     const cookies = callback.headers['set-cookie'];
+    expect(fetch.mock.calls[0][1].body.get('resource')).toBe('https://mcp.backstory.ai/mcp');
     const cookie = [SESSION_COOKIE, LIVE_COOKIE].map((name) => name + '=' + cookieValue(cookies, name)).join('; ');
     expect(readLiveToken({ headers: { cookie } })).toBe('live-test-token');
     expect(callback.headers.location).toBe('/#/skill-builder?for=chatgpt&liveTest=1');

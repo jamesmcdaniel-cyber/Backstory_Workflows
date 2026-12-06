@@ -9,6 +9,7 @@ export const OAUTH_MAX_AGE_SECONDS = 10 * 60;
 const OAUTH_ISSUER = 'https://mcp.backstory.ai';
 const AUTHORIZE_URL = `${OAUTH_ISSUER}/authorize`;
 const TOKEN_URL = `${OAUTH_ISSUER}/token`;
+const MCP_RESOURCE = `${OAUTH_ISSUER}/mcp`;
 const LIVE_MAX_AGE_SECONDS = 30 * 60;
 
 const base64url = (value) => Buffer.from(value).toString('base64url');
@@ -167,19 +168,20 @@ export function clearCookie(name) {
   return `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
-export function authorizationUrl({ challenge, state, redirectUri }) {
+export function authorizationUrl({ challenge, state, redirectUri, live }) {
   const url = new URL(AUTHORIZE_URL);
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', process.env.BACKSTORY_OAUTH_CLIENT_ID);
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('scope', 'claudeai');
+  if (live) url.searchParams.set('resource', MCP_RESOURCE);
   url.searchParams.set('state', state);
   url.searchParams.set('code_challenge', challenge);
   url.searchParams.set('code_challenge_method', 'S256');
   return url.toString();
 }
 
-export async function exchangeAuthorizationCode({ code, verifier, redirectUri }, fetchImpl = fetch) {
+export async function exchangeAuthorizationCode({ code, verifier, redirectUri, live }, fetchImpl = fetch) {
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
     code,
@@ -188,6 +190,7 @@ export async function exchangeAuthorizationCode({ code, verifier, redirectUri },
     client_secret: process.env.BACKSTORY_OAUTH_CLIENT_SECRET,
     code_verifier: verifier,
   });
+  if (live) body.set('resource', MCP_RESOURCE);
   const response = await fetchImpl(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },

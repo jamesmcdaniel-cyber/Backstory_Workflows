@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Backstory sign-in could not be verified. Please start again.' });
   }
   const redirectUri = callbackUrl(req);
-  const grant = redirectUri && await exchangeAuthorizationCode({ code, verifier: transaction.verifier, redirectUri }).catch(() => null);
+  const grant = redirectUri && await exchangeAuthorizationCode({ code, verifier: transaction.verifier, redirectUri, live: transaction.live }).catch(() => null);
   if (!grant) {
     res.setHeader('Set-Cookie', clearCookie(OAUTH_COOKIE));
     return res.status(401).json({ error: 'Backstory sign-in was not accepted. Please start again.' });

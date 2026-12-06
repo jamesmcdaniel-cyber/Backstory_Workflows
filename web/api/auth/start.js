@@ -10,5 +10,5 @@ export default function handler(req, res) {
   const live = req.query?.live === '1' && readSession(req) && req.headers?.['sec-fetch-site'] !== 'cross-site';
   const transaction = createOAuthTransaction(returnTo, Date.now(), live);
   res.setHeader('Set-Cookie', cookie(OAUTH_COOKIE, transaction.transaction, OAUTH_MAX_AGE_SECONDS));
-  return sendRedirect(res, authorizationUrl({ challenge: transaction.challenge, state: transaction.state, redirectUri }));
+  return sendRedirect(res, authorizationUrl({ challenge: transaction.challenge, state: transaction.state, redirectUri, live }));
 }

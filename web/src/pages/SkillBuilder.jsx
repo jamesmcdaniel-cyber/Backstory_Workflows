@@ -731,6 +731,7 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
           <div ref={testRef} hidden={writing || busy || !skillMd} tabIndex={-1} className="mt-4 scroll-mt-24 outline-none">
             <SkillDryRun
               built
+              title={plugin.title}
               input={{
                 platform,
                 format,

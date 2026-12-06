@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import { pluginBuilderRequest } from '../lib/assistant';
 import briefTemplate from '../plugin-kit/brief/brief-template.html?raw';
 import { Button } from './ui/Button';
+import { SkillDelivery } from './SkillDelivery';
 
 const markdownComponents = {
   table: ({ children }) => <div className="overflow-x-auto"><table className="w-full text-left">{children}</table></div>,
@@ -26,7 +27,7 @@ function RenderedBrief({ brief }) {
   return <iframe title="Rendered skill brief" sandbox="allow-scripts" srcDoc={document} className="h-[40rem] w-full border-b border-ac-light-gray" />;
 }
 
-export function SkillDryRun({ input, request, onRequestChange, canRun, built = false, tools, onEdit }) {
+export function SkillDryRun({ input, request, onRequestChange, canRun, built = false, tools, onEdit, title }) {
   const id = useId();
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -198,10 +199,17 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
           <p role="status" className="border-b border-ac-light-gray bg-ac-cream px-4 py-2 text-xs font-semibold text-ac-dark">
             {resultLabel}
           </p>
-          {shown.brief && <RenderedBrief brief={shown.brief} />}
-          <div className="prose-ac break-words p-4">
-            <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} disallowedElements={['a', 'img']} unwrapDisallowed components={markdownComponents}>{shown.markdown}</ReactMarkdown>
-          </div>
+          {built ? <SkillDelivery markdown={shown.markdown} title={title} fallbackTitle={title} /> : (
+            <div className="prose-ac break-words p-4">
+              <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} disallowedElements={['a', 'img']} unwrapDisallowed components={markdownComponents}>{shown.markdown}</ReactMarkdown>
+            </div>
+          )}
+          {shown.brief && (
+            <details className="border-t border-ac-light-gray">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-ac-dark">Open the packaged brief</summary>
+              <RenderedBrief brief={shown.brief} />
+            </details>
+          )}
           {shown.execution && (
             <details className="border-t border-ac-light-gray px-4 py-3 text-sm text-ac-dark-secondary">
               <summary className="cursor-pointer font-semibold text-ac-dark">Run details</summary>

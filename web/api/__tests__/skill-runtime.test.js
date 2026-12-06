@@ -1,4 +1,3 @@
-import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { demoConfig, readDemoEvidence } from '../_skillLiveRun.js';
 import { runPackagedSkill } from '../_skillRuntime.js';
@@ -41,9 +40,9 @@ describe('packaged demo runs', () => {
 
   it('passes the current skill and evidence into the sandbox and returns the script-produced brief', async () => {
     const upload = vi.fn(async ({ file }) => {
-      const archive = unzipSync(new Uint8Array(await file.arrayBuffer()));
-      expect(strFromU8(archive['skill/SKILL.md'])).toBe('Revised skill');
-      expect(strFromU8(archive['skill/scripts/build_brief.py'])).toBe('print("render")');
+      const bundle = JSON.parse(await file.text());
+      expect(bundle['SKILL.md']).toBe('Revised skill');
+      expect(bundle['scripts/build_brief.py']).toBe('print("render")');
       return { id: 'input-id' };
     });
     const blocks = (id, command, artifacts = []) => [
@@ -53,7 +52,7 @@ describe('packaged demo runs', () => {
     const create = vi.fn()
       .mockResolvedValueOnce({ stop_reason: 'pause_turn', container: { id: 'sandbox-one' }, content: blocks('read', 'cat skill/SKILL.md') })
       .mockResolvedValueOnce({ stop_reason: 'end_turn', content: [
-        ...blocks('render', 'python3 skill/scripts/build_brief.py records.json /mnt/data/delivery.html', [{ file_id: 'brief-id' }]),
+        ...blocks('render', 'python3 skill/scripts/build_brief.py records.json "$OUTPUT_DIR/delivery.html" && ls "$OUTPUT_DIR"', [{ file_id: 'brief-id' }]),
         { type: 'text', text: '### Next steps\nFollow-up booked.' },
       ] });
     const brief = { items: [], computed: { levels: {} } };

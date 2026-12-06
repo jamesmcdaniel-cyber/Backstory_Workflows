@@ -103,8 +103,16 @@ export async function readLiveEvidence(token, recordIds, requestedTools, createC
 export function demoConfig(env = process.env) {
   const clientId = env.BACKSTORY_DEMO_MCP_CLIENT_ID?.trim();
   const secret = env.BACKSTORY_DEMO_MCP_CLIENT_SECRET?.trim();
-  const recordIds = readRecordSelection(env.BACKSTORY_DEMO_RECORD_IDS?.split(/[,\s]+/).filter(Boolean));
-  return clientId && secret && recordIds ? { headers: { 'PAI-Client-Id': clientId, 'PAI-Client-Secret': secret }, recordIds } : null;
+  const configured = readRecordSelection(env.BACKSTORY_DEMO_RECORD_IDS?.split(/[,\s]+/).filter(Boolean));
+  if (!clientId || !secret || !configured) return null;
+  const recordIds = configured.map((id) => {
+    if (!id.startsWith('account:')) return id;
+    const match = /^account:([1-9]\d*)$/.exec(id);
+    const accountId = Number(match?.[1]);
+    return Number.isSafeInteger(accountId) ? accountId : null;
+  });
+  if (recordIds.includes(null)) return null;
+  return { headers: { 'PAI-Client-Id': clientId, 'PAI-Client-Secret': secret }, recordIds };
 }
 
 export async function readDemoEvidence(config, requestedTools, createConnection = connection) {
@@ -122,11 +130,17 @@ async function readEvidence(client, recordIds, requestedTools) {
   const used = new Set();
   try {
     await client.connect();
-    const records = await Promise.all(recordIds.map(async (crmId, index) => {
+    const records = await Promise.all(recordIds.map(async (id, index) => {
       const label = 'Record ' + (index + 1);
-      const lookup = await tryRead(client, 'find_record_by_crm_id', { crm_id: crmId });
-      const record = lookup && findRecord(lookupJson(lookup));
-      if (!record) return { label, unavailable: 'Backstory did not return a unique accessible record for this CRM ID.' };
+      let record;
+      if (typeof id === 'number') {
+        // Only server-configured demos can use a preapproved Backstory account ID.
+        record = { type: 'account', id, name: '' };
+      } else {
+        const lookup = await tryRead(client, 'find_record_by_crm_id', { crm_id: id });
+        record = lookup && findRecord(lookupJson(lookup));
+        if (!record) return { label, unavailable: 'Backstory did not return a unique accessible record for this CRM ID.' };
+      }
       const supported = RECORD_TOOLS[record.type];
       const preferred = supported.filter((name) => requestedTools.includes(name));
       const names = preferred.length ? preferred.slice(0, 3) : [supported[0]];

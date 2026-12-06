@@ -38,6 +38,19 @@ describe('packaged demo runs', () => {
     ]);
   });
 
+  it('accepts a Backstory account ID only in the server-side allowlist', async () => {
+    const env = { BACKSTORY_DEMO_MCP_CLIENT_ID: 'demo-only', BACKSTORY_DEMO_MCP_CLIENT_SECRET: 'demo-placeholder' };
+    const approved = demoConfig({ ...env, BACKSTORY_DEMO_RECORD_IDS: 'account:23784561234' });
+    expect(demoConfig({ ...env, BACKSTORY_DEMO_RECORD_IDS: 'account:invalid' })).toBeNull();
+    expect(demoConfig({ ...env, BACKSTORY_DEMO_RECORD_IDS: 'account:9007199254740992' })).toBeNull();
+    const call = vi.fn().mockResolvedValue({ structuredContent: { update: 'Follow-up booked' } });
+    const connection = () => ({ connect: vi.fn(), call, close: vi.fn().mockResolvedValue() });
+    const result = await readDemoEvidence(approved, ['get_account_status'], connection);
+    expect(result.recordCount).toBe(1);
+    expect(call.mock.calls).toEqual([['get_account_status', { peopleai_account_id: 23784561234 }]]);
+    expect(parseRequest({ ...request, recordIds: ['account:23784561234'] })).toBeNull();
+  });
+
   it('passes the current skill and evidence into the sandbox and returns the script-produced brief', async () => {
     const upload = vi.fn(async ({ file }) => {
       const bundle = JSON.parse(await file.text());

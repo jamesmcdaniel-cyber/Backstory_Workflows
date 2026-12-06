@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FlaskConical, Loader2 } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { FlaskConical, Loader2, Maximize2, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { pluginBuilderRequest } from '../lib/assistant';
@@ -13,7 +14,7 @@ const markdownComponents = {
   td: ({ children }) => <td className="border-b border-ac-light-gray p-2 align-top">{children}</td>,
 };
 
-function RenderedBrief({ brief }) {
+function RenderedBrief({ brief, fullScreen = false }) {
   const document = useMemo(() => {
     const nonce = crypto.randomUUID();
     const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
@@ -24,7 +25,34 @@ function RenderedBrief({ brief }) {
       .replace('<script>', `<script nonce="${nonce}">`)
       .replace('/*__DATA__*/null', () => payload);
   }, [brief]);
-  return <iframe title="Rendered skill brief" sandbox="allow-scripts" srcDoc={document} className="h-[40rem] w-full border-b border-ac-light-gray" />;
+  return <iframe title="Rendered skill brief" sandbox="allow-scripts" srcDoc={document} className={fullScreen ? 'h-full w-full' : 'h-[40rem] w-full border-b border-ac-light-gray'} />;
+}
+
+function FullScreenPreview({ label, resultLabel, children }) {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger asChild>
+        <Button type="button" size="sm" variant="secondary" aria-label={`Open ${label.toLowerCase()} full screen`}>
+          <Maximize2 size={14} aria-hidden="true" /> Full screen
+        </Button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[90] bg-ac-dark/50" />
+        <Dialog.Content className="fixed inset-0 z-[91] flex h-[100dvh] flex-col overflow-hidden bg-ac-warm-white">
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-ac-light-gray bg-white px-4 py-3 sm:px-7">
+            <div className="min-w-0">
+              <Dialog.Title className="text-base font-bold text-ac-dark">{label}</Dialog.Title>
+              <Dialog.Description className="text-xs text-ac-dark-secondary">{resultLabel}</Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <Button type="button" size="sm" variant="secondary" className="shrink-0"><X size={16} aria-hidden="true" /> Close</Button>
+            </Dialog.Close>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }
 
 export function SkillDryRun({ input, request, onRequestChange, canRun, built = false, tools, onEdit, title }) {
@@ -196,9 +224,16 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
       {error && <p role="alert" className="mt-2 text-sm text-ac-coral-dark">{error}</p>}
       {shown && (
         <div className="mt-4 overflow-hidden rounded-lg border border-ac-light-gray bg-white">
-          <p role="status" className="border-b border-ac-light-gray bg-ac-cream px-4 py-2 text-xs font-semibold text-ac-dark">
-            {resultLabel}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ac-light-gray bg-ac-cream px-4 py-2">
+            <p role="status" className="text-xs font-semibold text-ac-dark">{resultLabel}</p>
+            {built && (
+              <FullScreenPreview label="Delivery preview" resultLabel={resultLabel}>
+                <div className="mx-auto w-full max-w-6xl sm:p-5">
+                  <SkillDelivery markdown={shown.markdown} title={title} fallbackTitle={title} />
+                </div>
+              </FullScreenPreview>
+            )}
+          </div>
           {built ? <SkillDelivery markdown={shown.markdown} title={title} fallbackTitle={title} /> : (
             <div className="prose-ac break-words p-4">
               <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} disallowedElements={['a', 'img']} unwrapDisallowed components={markdownComponents}>{shown.markdown}</ReactMarkdown>
@@ -207,6 +242,11 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
           {shown.brief && (
             <details className="border-t border-ac-light-gray">
               <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-ac-dark">Open the packaged brief</summary>
+              <div className="flex justify-end px-4 pb-3">
+                <FullScreenPreview label="Packaged brief" resultLabel={resultLabel}>
+                  <RenderedBrief brief={shown.brief} fullScreen />
+                </FullScreenPreview>
+              </div>
               <RenderedBrief brief={shown.brief} />
             </details>
           )}

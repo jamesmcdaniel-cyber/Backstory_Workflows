@@ -62,7 +62,11 @@ async function postJson(path, payload, signal) {
     signal,
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.reply || body.error || `${path} ${res.status}`);
+  if (!res.ok) {
+    const error = new Error(body.reply || body.error || `${path} ${res.status}`);
+    error.status = res.status;
+    throw error;
+  }
   return body;
 }
 

@@ -1,4 +1,4 @@
-import { authConfigured, authorizationUrl, callbackUrl, cookie, createOAuthTransaction, noStore, OAUTH_COOKIE, OAUTH_MAX_AGE_SECONDS, sendRedirect } from '../_auth.js';
+import { authConfigured, authorizationUrl, callbackUrl, cookie, createOAuthTransaction, noStore, OAUTH_COOKIE, OAUTH_MAX_AGE_SECONDS, readSession, sendRedirect } from '../_auth.js';
 
 export default function handler(req, res) {
   noStore(res);
@@ -7,7 +7,8 @@ export default function handler(req, res) {
   const redirectUri = callbackUrl(req);
   if (!redirectUri) return res.status(400).json({ error: 'Invalid request host.' });
   const returnTo = Array.isArray(req.query?.returnTo) ? req.query.returnTo[0] : req.query?.returnTo;
-  const transaction = createOAuthTransaction(returnTo);
+  const live = req.query?.live === '1' && readSession(req) && req.headers?.['sec-fetch-site'] !== 'cross-site';
+  const transaction = createOAuthTransaction(returnTo, Date.now(), live);
   res.setHeader('Set-Cookie', cookie(OAUTH_COOKIE, transaction.transaction, OAUTH_MAX_AGE_SECONDS));
   return sendRedirect(res, authorizationUrl({ challenge: transaction.challenge, state: transaction.state, redirectUri }));
 }

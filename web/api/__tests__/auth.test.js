@@ -4,9 +4,12 @@ import logoutHandler from '../auth/logout.js';
 import sessionHandler from '../auth/session.js';
 import startHandler from '../auth/start.js';
 import {
+  createLiveCookie,
   createOAuthTransaction,
   createSession,
+  LIVE_COOKIE,
   OAUTH_COOKIE,
+  readLiveToken,
   readSession,
   safeReturnTo,
   SESSION_COOKIE,
@@ -43,6 +46,18 @@ afterEach(() => {
 });
 
 describe('Backstory auth cookies', () => {
+  it('encrypts the delegated token and binds it to the sign-in and expiration', () => {
+    const now = Date.now();
+    const session = createSession(now);
+    const sealed = createLiveCookie(session, { access_token: 'synthetic-bearer', expires_in: 60 }, now);
+    const value = cookieValue(sealed, LIVE_COOKIE);
+    expect(sealed).toContain('HttpOnly; Secure; SameSite=Lax; Max-Age=60');
+    expect(sealed).not.toContain('synthetic-bearer');
+    const request = (cookie) => ({ headers: { cookie: SESSION_COOKIE + '=' + cookie + '; ' + LIVE_COOKIE + '=' + value } });
+    expect(readLiveToken(request(session), now)).toBe('synthetic-bearer');
+    expect(readLiveToken(request(session), now + 61000)).toBeNull();
+    expect(readLiveToken(request(createSession(now)), now)).toBeNull();
+  });
   it('accepts an untampered session and rejects a changed one', () => {
     const session = createSession();
     expect(readSession({ headers: { cookie: `${SESSION_COOKIE}=${encodeURIComponent(session)}` } })).toBe(true);
@@ -59,6 +74,30 @@ describe('Backstory auth cookies', () => {
 });
 
 describe('Backstory auth endpoints', () => {
+  it('keeps a live token when the sign-in was started in live mode', async () => {
+    const start = mockRes();
+    startHandler({
+      method: 'GET',
+      headers: { cookie: SESSION_COOKIE + '=' + createSession() },
+      query: { live: '1', returnTo: '/#/skill-builder?for=chatgpt&liveTest=1' },
+    }, start);
+    const transaction = cookieValue(start.headers['set-cookie'], OAUTH_COOKIE);
+    const state = new URL(start.headers.location).searchParams.get('state');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ access_token: 'live-test-token', expires_in: 300, token_type: 'Bearer' })));
+    const callback = mockRes();
+    await callbackHandler({
+      method: 'GET',
+      headers: { cookie: OAUTH_COOKIE + '=' + transaction },
+      query: { state, code: 'test-code' },
+    }, callback);
+    const cookies = callback.headers['set-cookie'];
+    const cookie = [SESSION_COOKIE, LIVE_COOKIE].map((name) => name + '=' + cookieValue(cookies, name)).join('; ');
+    expect(readLiveToken({ headers: { cookie } })).toBe('live-test-token');
+    expect(callback.headers.location).toBe('/#/skill-builder?for=chatgpt&liveTest=1');
+    const sessionRes = mockRes();
+    sessionHandler({ method: 'GET', headers: { cookie } }, sessionRes);
+    expect(sessionRes.body).toEqual({ authenticated: true, configured: true, liveConnected: true });
+  });
   it('starts OAuth with PKCE, state, and a protected transaction cookie', () => {
     const res = mockRes();
     startHandler({ method: 'GET', headers: {}, query: { returnTo: '/#/skill-builder' } }, res);
@@ -114,7 +153,7 @@ describe('Backstory auth endpoints', () => {
     const session = createSession();
     const sessionRes = mockRes();
     sessionHandler({ method: 'GET', headers: { cookie: `${SESSION_COOKIE}=${encodeURIComponent(session)}` } }, sessionRes);
-    expect(sessionRes.body).toEqual({ authenticated: true, configured: true });
+    expect(sessionRes.body).toEqual({ authenticated: true, configured: true, liveConnected: false });
 
     const logoutRes = mockRes();
     logoutHandler({ method: 'POST', headers: {}, query: {} }, logoutRes);

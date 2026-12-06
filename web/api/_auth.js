@@ -1,13 +1,15 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const SESSION_COOKIE = 'backstory_skill_builder_session';
 export const OAUTH_COOKIE = 'backstory_skill_builder_oauth';
+export const LIVE_COOKIE = '__Host-backstory_skill_builder_live';
 export const SESSION_MAX_AGE_SECONDS = 4 * 60 * 60;
 export const OAUTH_MAX_AGE_SECONDS = 10 * 60;
 
 const OAUTH_ISSUER = 'https://mcp.backstory.ai';
 const AUTHORIZE_URL = `${OAUTH_ISSUER}/authorize`;
 const TOKEN_URL = `${OAUTH_ISSUER}/token`;
+const LIVE_MAX_AGE_SECONDS = 30 * 60;
 
 const base64url = (value) => Buffer.from(value).toString('base64url');
 
@@ -86,11 +88,11 @@ export function callbackUrl(req) {
   return base ? `${base}/api/auth/callback` : null;
 }
 
-export function createOAuthTransaction(returnTo = '/#/skill-builder', now = Date.now()) {
+export function createOAuthTransaction(returnTo = '/#/skill-builder', now = Date.now(), live = false) {
   const state = randomBytes(32).toString('base64url');
   const verifier = randomBytes(48).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
-  const transaction = sign({ state, verifier, returnTo: safeReturnTo(returnTo), exp: Math.floor(now / 1000) + OAUTH_MAX_AGE_SECONDS });
+  const transaction = sign({ state, verifier, live, returnTo: safeReturnTo(returnTo), exp: Math.floor(now / 1000) + OAUTH_MAX_AGE_SECONDS });
   return { state, verifier, challenge, transaction };
 }
 
@@ -102,13 +104,52 @@ export function readOAuthTransaction(req, now = Date.now()) {
 }
 
 export function createSession(now = Date.now()) {
-  return sign({ authenticated: true, exp: Math.floor(now / 1000) + SESSION_MAX_AGE_SECONDS });
+  return sign({ authenticated: true, sid: randomBytes(24).toString('base64url'), exp: Math.floor(now / 1000) + SESSION_MAX_AGE_SECONDS });
 }
 
 export function readSession(req, now = Date.now()) {
   const value = parseCookies(req.headers?.cookie)[SESSION_COOKIE];
   const payload = unsign(value);
   return Boolean(payload?.authenticated === true && payload.exp >= Math.floor(now / 1000));
+}
+
+function liveKey(secret) {
+  return createHmac('sha256', secret).update('skill-builder live connection v1').digest();
+}
+
+export function createLiveCookie(session, grant, now = Date.now()) {
+  const expiresIn = Number(grant.expires_in);
+  const ttl = Number.isFinite(expiresIn) && expiresIn > 0
+    ? Math.floor(Math.min(LIVE_MAX_AGE_SECONDS, expiresIn))
+    : LIVE_MAX_AGE_SECONDS;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', liveKey(authSecret()), iv);
+  cipher.setAAD(Buffer.from(session));
+  const sealed = Buffer.concat([
+    cipher.update(JSON.stringify({ token: grant.access_token, exp: Math.floor(now / 1000) + ttl }), 'utf8'),
+    cipher.final(),
+  ]);
+  const value = base64url(Buffer.concat([iv, cipher.getAuthTag(), sealed]));
+  if (ttl < 1 || value.length > 3800) return clearCookie(LIVE_COOKIE);
+  return cookie(LIVE_COOKIE, value, ttl);
+}
+
+export function readLiveToken(req, now = Date.now()) {
+  const secret = authSecret();
+  const cookies = parseCookies(req.headers?.cookie);
+  const session = cookies[SESSION_COOKIE];
+  const value = cookies[LIVE_COOKIE];
+  if (!secret || !session || !value || value.length > 3800 || !readSession(req, now)) return null;
+  try {
+    const sealed = Buffer.from(value, 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', liveKey(secret), sealed.subarray(0, 12));
+    decipher.setAAD(Buffer.from(session));
+    decipher.setAuthTag(sealed.subarray(12, 28));
+    const payload = JSON.parse(Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8'));
+    return typeof payload.token === 'string' && payload.exp > Math.floor(now / 1000) ? payload.token : null;
+  } catch {
+    return null;
+  }
 }
 
 export function requireSkillBuilderAuth(req, res) {
@@ -153,9 +194,10 @@ export async function exchangeAuthorizationCode({ code, verifier, redirectUri },
     body,
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) return false;
+  if (!response.ok) return null;
   const result = await response.json().catch(() => null);
-  return Boolean(result?.access_token && typeof result.access_token === 'string');
+  if (typeof result?.access_token !== 'string' || !result.access_token) return null;
+  return { access_token: result.access_token, expires_in: result.expires_in, token_type: result.token_type };
 }
 
 export function sendRedirect(res, location) {

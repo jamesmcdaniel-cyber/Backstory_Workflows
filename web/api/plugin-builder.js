@@ -1,12 +1,13 @@
 import { CADENCES, PLATFORMS, isGeneratedPath } from '../src/lib/pluginFormat.js';
 import { SETUP_LIMITS } from '../src/lib/setupFiles.js';
-import { AUDIENCES, runBlueprint, runDeliveryPreview, runEditFile, runEditPlan, runFile, runFix, runScope } from './_pluginBuilder.js';
+import { AUDIENCES, runBlueprint, runDeliveryPreview, runEditFile, runEditPlan, runFile, runFix, runLiveDelivery, runScope } from './_pluginBuilder.js';
 import { EDIT_LIMITS } from '../src/lib/editPackage.js';
 import { outputFormat } from '../src/lib/skillIntake.js';
-import { requireSkillBuilderAuth } from './_auth.js';
+import { noStore, readLiveToken, requestBaseUrl, requireSkillBuilderAuth } from './_auth.js';
+import { LiveRunError, readLiveEvidence, readRecordSelection } from './_skillLiveRun.js';
 
 const LIMITS = { useCase: 2000, tried: 4000, setup: 3000, answer: 500, change: 1000, blueprint: 60000, file: 40000, testOutput: 8000 };
-const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file', 'preview'];
+const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file', 'preview', 'live-run'];
 const EDIT_STAGES = new Set(['edit-plan', 'edit-file']);
 const packagePathOk = (path) => typeof path === 'string' && path.length > 0 && path.length <= 300 && !path.includes('..') && !path.startsWith('/') && /^[\w./ -]+$/.test(path);
 
@@ -91,12 +92,18 @@ export function parseRequest(body) {
   if (cleanAnswers.some((item) => item.question === null || item.answer === null)) return null;
   const request = { stage, platform: platform || 'claude', ...clean, audience: audience || '', cadence: cadence || '', answers: cleanAnswers };
 
-  if (stage === 'preview') {
+  if (stage === 'preview' || stage === 'live-run') {
     const { format, sampleRequest, skillInstructions } = body;
     const prompt = text(sampleRequest, 800);
     const instructions = text(skillInstructions, 22000);
     if (!outputFormat(format) || prompt === null || instructions === null || attachments !== undefined) return null;
-    return { ...request, format, sampleRequest: prompt, skillInstructions: instructions };
+    const preview = { ...request, format, sampleRequest: prompt, skillInstructions: instructions };
+    if (stage === 'preview') return preview;
+    const { confirmed, recordIds, tools } = body;
+    const records = readRecordSelection(recordIds);
+    if (confirmed !== true || !instructions || !records) return null;
+    if (!Array.isArray(tools) || tools.length > 20 || tools.some((name) => typeof name !== 'string' || !/^[a-z_]{1,64}$/.test(name))) return null;
+    return { ...preview, recordIds: records, tools: [...new Set(tools)] };
   }
 
   // Files the person added under "Your setup", for the fit check and the
@@ -148,9 +155,25 @@ export default async function handler(req, res) {
     return res.status(503).json({ reply: 'The Skill Builder is offline right now (no API key configured).' });
   }
   try {
+    if (request.stage === 'live-run') {
+      noStore(res);
+      const origin = req.headers?.origin;
+      if (req.headers?.['sec-fetch-site'] === 'cross-site' || (origin && origin !== requestBaseUrl(req))) {
+        return res.status(403).json({ error: 'Open the Skill Builder to run a live test.' });
+      }
+      const token = readLiveToken(req);
+      if (!token) return res.status(409).json({ error: 'Connect Backstory to run a live test.', reconnect: true });
+      const evidence = await readLiveEvidence(token, request.recordIds, request.tools);
+      return res.status(200).json(await runLiveDelivery(request, evidence));
+    }
     if (request.stage === 'preview') res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json(await RUN[request.stage](request));
   } catch (error) {
+    if (request.stage === 'live-run') {
+      if (error instanceof LiveRunError) return res.status(error.status).json({ error: error.message, reconnect: error.status === 409 });
+      console.error(JSON.stringify({ source: 'skill-builder', stage: request.stage, status: error?.status }));
+      return res.status(502).json({ error: 'The live test did not finish. Try again in a moment.' });
+    }
     // The message only: never the request body, which holds the person's use case.
     console.error(JSON.stringify({ source: 'skill-builder', stage: request.stage, path: request.path || '', error: String(error?.message || error).slice(0, 300), status: error?.status }));
     return res.status(502).json({ reply: 'The Skill Builder hit an error. Give it another try in a moment.' });

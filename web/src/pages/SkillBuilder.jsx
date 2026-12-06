@@ -340,7 +340,7 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
               aria-describedby={`plugin-brief-help-${platform}`}
               rows={4}
               maxLength={1500}
-              className={cn(fieldClass, 'mt-2 resize-y')}
+              className={cn(fieldClass, 'mt-2')}
               value={state.useCase}
               onChange={(event) => update({ useCase: event.target.value })}
               placeholder="Our regional sales directors need to focus coaching time on the deals most likely to slip. They can access… The result should help them…"
@@ -698,6 +698,8 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
   const host = PLATFORM_LABEL[platform];
   const { plugin, fileStatus } = state;
   const [change, setChange] = useState('');
+  const changeRef = useRef(null);
+  const testRef = useRef(null);
   const testing = pluginScripts(plugin).some((item) => TESTING.has(plugin.tests?.[item.name]?.status));
   const writing = testing || plugin.plan.some((item) => fileStatus[item.path] !== 'done');
   const failed = plugin.plan.some((item) => fileStatus[item.path] === 'error');
@@ -724,7 +726,7 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
           <p className="mt-1.5 text-[14px] leading-6 text-ac-dark-secondary">{plugin.summary}</p>
           {plugin.question && <blockquote className="mt-3 border-l-2 border-ac-coral pl-3 text-[14px] italic leading-6 text-ac-dark">{plugin.question}</blockquote>}
 
-          <div hidden={writing || busy || !skillMd} className="mt-4">
+          <div ref={testRef} hidden={writing || busy || !skillMd} tabIndex={-1} className="mt-4 scroll-mt-24 outline-none">
             <SkillDryRun
               built
               input={{
@@ -736,6 +738,11 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
               }}
               request={state.sampleRequest}
               onRequestChange={onSampleRequestChange}
+              tools={plugin.tools || []}
+              onEdit={() => {
+                changeRef.current?.scrollIntoView({ block: 'center' });
+                changeRef.current?.focus({ preventScroll: true });
+              }}
               canRun={!writing && !busy && Boolean(skillMd)}
             />
           </div>
@@ -832,6 +839,7 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
           <label htmlFor={`plugin-change-${platform}`} className={cn(eyebrowClass, 'block')}>Change something</label>
           <textarea
             id={`plugin-change-${platform}`}
+            ref={changeRef}
             rows={3}
             maxLength={1000}
             className={fieldClass}
@@ -842,6 +850,12 @@ function PluginStep({ platform, state, busy, error, onRefine, onRetry, onRebuild
           <ErrorNote message={error} />
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button type="submit" size="sm" disabled={!change.trim() || busy || writing}>Update my {NOUN[platform]}</Button>
+            {!writing && !busy && skillMd && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => {
+                testRef.current?.scrollIntoView({ block: 'start' });
+                testRef.current?.focus({ preventScroll: true });
+              }}>Back to skill test</Button>
+            )}
             {busy ? <Busy>Updating the design…</Busy> : <Button type="button" variant="ghost" size="sm" onClick={onReset}>Start over</Button>}
           </div>
         </form>
@@ -1251,7 +1265,7 @@ export function SkillBuilder() {
   const view = VIEWS.includes(params.get('for')) ? params.get('for') : 'claude';
   const choose = (value) => setParams(value === 'claude' ? {} : { for: value }, { replace: true });
   return (
-    <div className="container-page">
+    <div className="container-page [&_textarea]:resize-none">
       <SectionHero
         eyebrow="Skill Builder"
         title="One builder for Claude and ChatGPT."

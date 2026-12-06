@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import callbackHandler from '../auth/callback.js';
 import logoutHandler from '../auth/logout.js';
+import mcpConnectionHandler from '../auth/mcp-connection.js';
 import sessionHandler from '../auth/session.js';
 import startHandler from '../auth/start.js';
 import {
@@ -9,7 +10,7 @@ import {
   createSession,
   LIVE_COOKIE,
   OAUTH_COOKIE,
-  readLiveToken,
+  readLiveConnection,
   readSession,
   safeReturnTo,
   SESSION_COOKIE,
@@ -54,9 +55,9 @@ describe('Backstory auth cookies', () => {
     expect(sealed).toContain('HttpOnly; Secure; SameSite=Lax; Max-Age=60');
     expect(sealed).not.toContain('synthetic-bearer');
     const request = (cookie) => ({ headers: { cookie: SESSION_COOKIE + '=' + cookie + '; ' + LIVE_COOKIE + '=' + value } });
-    expect(readLiveToken(request(session), now)).toBe('synthetic-bearer');
-    expect(readLiveToken(request(session), now + 61000)).toBeNull();
-    expect(readLiveToken(request(createSession(now)), now)).toBeNull();
+    expect(readLiveConnection(request(session), now)).toEqual({ Authorization: 'Bearer synthetic-bearer' });
+    expect(readLiveConnection(request(session), now + 61000)).toBeNull();
+    expect(readLiveConnection(request(createSession(now)), now)).toBeNull();
   });
   it('accepts an untampered session and rejects a changed one', () => {
     const session = createSession();
@@ -96,7 +97,7 @@ describe('Backstory auth endpoints', () => {
     const cookies = callback.headers['set-cookie'];
     expect(fetch.mock.calls[0][1].body.get('resource')).toBe('https://mcp.backstory.ai/mcp');
     const cookie = [SESSION_COOKIE, LIVE_COOKIE].map((name) => name + '=' + cookieValue(cookies, name)).join('; ');
-    expect(readLiveToken({ headers: { cookie } })).toBe('live-test-token');
+    expect(readLiveConnection({ headers: { cookie } })).toEqual({ Authorization: 'Bearer live-test-token' });
     expect(callback.headers.location).toBe('/#/skill-builder?for=chatgpt&liveTest=1');
     const sessionRes = mockRes();
     sessionHandler({ method: 'GET', headers: { cookie } }, sessionRes);
@@ -163,5 +164,46 @@ describe('Backstory auth endpoints', () => {
     logoutHandler({ method: 'POST', headers: {}, query: {} }, logoutRes);
     expect(logoutRes.statusCode).toBe(200);
     expect(logoutRes.headers['set-cookie'].join(' ')).toContain('Max-Age=0');
+  });
+
+  it('connects user-owned MCP credentials without fetching records and clears them on disconnect', async () => {
+    const body = { clientId: 'test-mcp-client-id', clientSecret: 'test-mcp-client-secret' };
+    const provider = vi.fn(async (url, init) => {
+      expect(String(url)).toBe('https://mcp.backstory.ai/mcp');
+      expect(new Headers(init.headers).get('PAI-Client-Id')).toBe(body.clientId);
+      expect(new Headers(init.headers).get('PAI-Client-Secret')).toBe(body.clientSecret);
+      const message = JSON.parse(init.body);
+      if (message.method === 'notifications/initialized') return new Response(null, { status: 202 });
+      if (message.method === 'initialize') {
+        return Response.json({ jsonrpc: '2.0', id: message.id, result: {
+          protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'test', version: '1' },
+        } });
+      }
+      expect(message.method).toBe('tools/list');
+      return Response.json({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'find_record_by_crm_id', inputSchema: { type: 'object' } }] } });
+    });
+    vi.stubGlobal('fetch', provider);
+    const session = `${SESSION_COOKIE}=${createSession()}`;
+    const headers = { cookie: session, origin: 'https://workflows.backstory.ai' };
+    const blocked = mockRes();
+    await mcpConnectionHandler({ method: 'POST', headers: { ...headers, origin: 'https://outside.test' }, body }, blocked);
+    expect(blocked.statusCode).toBe(403);
+    expect(provider).not.toHaveBeenCalled();
+
+    const connected = mockRes();
+    await mcpConnectionHandler({ method: 'POST', headers, body }, connected);
+    expect(connected.body).toEqual({ liveConnected: true });
+    const sealed = connected.headers['set-cookie'];
+    expect(sealed).toContain('HttpOnly; Secure; SameSite=Lax; Max-Age=1800');
+    expect(sealed).not.toContain(body.clientSecret);
+    const liveCookie = `${LIVE_COOKIE}=${cookieValue(sealed, LIVE_COOKIE)}`;
+    const request = { headers: { ...headers, cookie: `${session}; ${liveCookie}` } };
+    expect(readLiveConnection(request)).toEqual({ 'PAI-Client-Id': body.clientId, 'PAI-Client-Secret': body.clientSecret });
+    expect(readLiveConnection({ headers: { cookie: `${SESSION_COOKIE}=${createSession()}; ${liveCookie}` } })).toBeNull();
+
+    const disconnected = mockRes();
+    await mcpConnectionHandler({ ...request, method: 'DELETE' }, disconnected);
+    expect(disconnected.body).toEqual({ liveConnected: false });
+    expect(disconnected.headers['set-cookie']).toContain(`${LIVE_COOKIE}=;`);
   });
 });

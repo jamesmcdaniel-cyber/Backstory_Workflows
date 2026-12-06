@@ -3,12 +3,12 @@ import { SETUP_LIMITS } from '../src/lib/setupFiles.js';
 import { AUDIENCES, runBlueprint, runDeliveryPreview, runEditFile, runEditPlan, runFile, runFix, runLiveDelivery, runScope } from './_pluginBuilder.js';
 import { EDIT_LIMITS } from '../src/lib/editPackage.js';
 import { outputFormat } from '../src/lib/skillIntake.js';
-import { noStore, readLiveToken, requestBaseUrl, requireSkillBuilderAuth } from './_auth.js';
-import { demoConfig, LiveRunError, readDemoEvidence, readLiveEvidence, readRecordSelection } from './_skillLiveRun.js';
+import { clearCookie, LIVE_COOKIE, noStore, readLiveConnection, requestBaseUrl, requireSkillBuilderAuth } from './_auth.js';
+import { LiveRunError, readLiveEvidence, readRecordSelection } from './_skillLiveRun.js';
 import { parseRuntimeFiles, runPackagedSkill } from './_skillRuntime.js';
 
 const LIMITS = { useCase: 2000, tried: 4000, setup: 3000, answer: 500, change: 1000, blueprint: 60000, file: 40000, testOutput: 8000 };
-const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file', 'preview', 'live-run', 'demo-run'];
+const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file', 'preview', 'live-run'];
 const EDIT_STAGES = new Set(['edit-plan', 'edit-file']);
 const packagePathOk = (path) => typeof path === 'string' && path.length > 0 && path.length <= 300 && !path.includes('..') && !path.startsWith('/') && /^[\w./ -]+$/.test(path);
 
@@ -93,7 +93,7 @@ export function parseRequest(body) {
   if (cleanAnswers.some((item) => item.question === null || item.answer === null)) return null;
   const request = { stage, platform: platform || 'claude', ...clean, audience: audience || '', cadence: cadence || '', answers: cleanAnswers };
 
-  if (stage === 'preview' || stage === 'live-run' || stage === 'demo-run') {
+  if (stage === 'preview' || stage === 'live-run') {
     const { format, sampleRequest, skillInstructions } = body;
     const prompt = text(sampleRequest, 800);
     const instructions = text(skillInstructions, 22000);
@@ -103,11 +103,10 @@ export function parseRequest(body) {
     const { confirmed, recordIds, tools, files } = body;
     if (!Array.isArray(tools) || tools.length > 20 || tools.some((name) => typeof name !== 'string' || !/^[a-z_]{1,64}$/.test(name))) return null;
     const execution = { ...preview, tools: [...new Set(tools)] };
-    if (files !== undefined || stage === 'demo-run') {
+    if (files !== undefined) {
       execution.files = parseRuntimeFiles(files);
       if (!execution.files) return null;
     }
-    if (stage === 'demo-run') return recordIds === undefined ? execution : null;
     const records = readRecordSelection(recordIds);
     if (confirmed !== true || !instructions || !records) return null;
     return { ...execution, recordIds: records };
@@ -154,43 +153,35 @@ export function parseRequest(body) {
 const RUN = { scope: runScope, blueprint: runBlueprint, file: runFile, fix: runFix, 'edit-plan': runEditPlan, 'edit-file': runEditFile, preview: runDeliveryPreview };
 
 export default async function handler(req, res) {
-  if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!requireSkillBuilderAuth(req, res)) return;
-  if (req.method === 'GET') {
-    noStore(res);
-    return res.status(200).json({ demoAvailable: Boolean(demoConfig() && process.env.ANTHROPIC_API_KEY) });
-  }
   const request = parseRequest(req.body);
   if (!request) return res.status(400).json({ error: 'Invalid request' });
   if (!process.env.ANTHROPIC_API_KEY) {
     return res.status(503).json({ reply: 'The Skill Builder is offline right now (no API key configured).' });
   }
-  const demo = request.stage === 'demo-run';
   const live = request.stage === 'live-run';
   try {
-    if (demo || live) {
+    if (live) {
       noStore(res);
       const origin = req.headers?.origin;
       if (req.headers?.['sec-fetch-site'] === 'cross-site' || (origin && origin !== requestBaseUrl(req))) {
         return res.status(403).json({ error: 'Open the Skill Builder to run a live test.' });
       }
-      if (demo) {
-        const config = demoConfig();
-        if (!config) return res.status(503).json({ error: 'The Backstory demo connection is awaiting setup.' });
-        const evidence = await readDemoEvidence(config, request.tools);
-        return res.status(200).json(await runPackagedSkill(request, evidence));
-      }
-      const token = readLiveToken(req);
-      if (!token) return res.status(409).json({ error: 'Connect Backstory to run a live test.', reconnect: true });
-      const evidence = await readLiveEvidence(token, request.recordIds, request.tools);
+      const headers = readLiveConnection(req);
+      if (!headers) return res.status(409).json({ error: 'Connect Backstory to run a live test.', reconnect: true });
+      const evidence = await readLiveEvidence(headers, request.recordIds, request.tools);
       const delivery = request.files ? await runPackagedSkill(request, evidence) : await runLiveDelivery(request, evidence);
       return res.status(200).json(delivery);
     }
     if (request.stage === 'preview') res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json(await RUN[request.stage](request));
   } catch (error) {
-    if (demo || live) {
-      if (error instanceof LiveRunError) return res.status(error.status).json({ error: error.message, reconnect: live && error.status === 409 });
+    if (live) {
+      if (error instanceof LiveRunError) {
+        if (error.status === 409) res.setHeader('Set-Cookie', clearCookie(LIVE_COOKIE));
+        return res.status(error.status).json({ error: error.message, reconnect: error.status === 409 });
+      }
       console.error(JSON.stringify({ source: 'skill-builder', stage: request.stage, status: error?.status }));
       return res.status(502).json({ error: 'Claude could not finish this skill run. Try again in a moment.' });
     }

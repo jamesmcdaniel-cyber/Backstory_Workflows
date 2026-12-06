@@ -123,11 +123,20 @@ export function createLiveCookie(session, grant, now = Date.now()) {
   const ttl = Number.isFinite(expiresIn) && expiresIn > 0
     ? Math.floor(Math.min(LIVE_MAX_AGE_SECONDS, expiresIn))
     : LIVE_MAX_AGE_SECONDS;
+  return sealLiveConnection(session, { token: grant.access_token }, ttl, now);
+}
+
+export function createMcpCredentialsCookie(req, credentials, now = Date.now()) {
+  const session = parseCookies(req.headers?.cookie)[SESSION_COOKIE];
+  return sealLiveConnection(session, { credentials }, LIVE_MAX_AGE_SECONDS, now);
+}
+
+function sealLiveConnection(session, connection, ttl, now) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', liveKey(authSecret()), iv);
   cipher.setAAD(Buffer.from(session));
   const sealed = Buffer.concat([
-    cipher.update(JSON.stringify({ token: grant.access_token, exp: Math.floor(now / 1000) + ttl }), 'utf8'),
+    cipher.update(JSON.stringify({ ...connection, exp: Math.floor(now / 1000) + ttl }), 'utf8'),
     cipher.final(),
   ]);
   const value = base64url(Buffer.concat([iv, cipher.getAuthTag(), sealed]));
@@ -135,7 +144,7 @@ export function createLiveCookie(session, grant, now = Date.now()) {
   return cookie(LIVE_COOKIE, value, ttl);
 }
 
-export function readLiveToken(req, now = Date.now()) {
+export function readLiveConnection(req, now = Date.now()) {
   const secret = authSecret();
   const cookies = parseCookies(req.headers?.cookie);
   const session = cookies[SESSION_COOKIE];
@@ -147,7 +156,11 @@ export function readLiveToken(req, now = Date.now()) {
     decipher.setAAD(Buffer.from(session));
     decipher.setAuthTag(sealed.subarray(12, 28));
     const payload = JSON.parse(Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8'));
-    return typeof payload.token === 'string' && payload.exp > Math.floor(now / 1000) ? payload.token : null;
+    if (!Number.isFinite(payload.exp) || payload.exp <= Math.floor(now / 1000)) return null;
+    if (typeof payload.token === 'string' && payload.token) return { Authorization: 'Bearer ' + payload.token };
+    const { clientId, clientSecret } = payload.credentials || {};
+    if (typeof clientId === 'string' && typeof clientSecret === 'string') return { 'PAI-Client-Id': clientId, 'PAI-Client-Secret': clientSecret };
+    return null;
   } catch {
     return null;
   }

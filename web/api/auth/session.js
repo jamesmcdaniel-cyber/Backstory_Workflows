@@ -1,4 +1,4 @@
-import { authConfigured, noStore, readLiveToken, readSession } from '../_auth.js';
+import { authConfigured, noStore, readLiveConnection, readSession } from '../_auth.js';
 
 export default function handler(req, res) {
   noStore(res);
@@ -6,6 +6,6 @@ export default function handler(req, res) {
   return res.status(200).json({
     authenticated: readSession(req),
     configured: authConfigured(),
-    liveConnected: Boolean(readLiveToken(req)),
+    liveConnected: Boolean(readLiveConnection(req)),
   });
 }

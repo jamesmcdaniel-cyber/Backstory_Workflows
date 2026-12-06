@@ -69,7 +69,7 @@ describe('live skill tests', () => {
         : { result: 'Buyer follow-up on Dec 3. Contact: example@example.com.' };
       return Response.json({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: JSON.stringify(result) }] } });
     }));
-    const evidence = await readLiveEvidence('delegated-token', request.recordIds, request.tools);
+    const evidence = await readLiveEvidence({ Authorization: 'Bearer delegated-token' }, request.recordIds, request.tools);
     expect(actions).toEqual([
       { name: 'find_record_by_crm_id', arguments: { crm_id: 'CRM-101' } },
       { name: 'get_opportunity_status', arguments: { peopleai_opportunity_id: 42 } },

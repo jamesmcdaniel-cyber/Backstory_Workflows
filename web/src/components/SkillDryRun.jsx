@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { pluginBuilderRequest } from '../lib/assistant';
 import briefTemplate from '../plugin-kit/brief/brief-template.html?raw';
 import { Button } from './ui/Button';
+import { BackstoryConnection } from './BackstoryConnection';
 import { SkillDelivery } from './SkillDelivery';
 
 const markdownComponents = {
@@ -60,26 +61,20 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [mode, setMode] = useState(() => {
-    const testMode = built && new URLSearchParams(window.location.hash.split('?')[1]).get('liveTest');
-    return testMode === '1' ? 'live' : built ? 'demo' : 'sample';
-  });
-  const [demoAvailable, setDemoAvailable] = useState(null);
+  const [mode, setMode] = useState(built ? 'live' : 'sample');
   const [connected, setConnected] = useState(null);
   const [crmIds, setCrmIds] = useState('');
   const [liveRequest, setLiveRequest] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const controller = useRef(null);
   const live = mode === 'live';
-  const demo = mode === 'demo';
   const recordIds = [...new Set(crmIds.trim().split(/[\s,]+/).filter(Boolean))];
   const validSelection = recordIds.length > 0 && recordIds.length <= 3
     && recordIds.every((value) => /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(value));
-  const ready = canRun && (demo ? demoAvailable : !live || (connected && validSelection && confirmed));
+  const ready = canRun && (!live || (connected && validSelection && confirmed));
   const payload = live
     ? { stage: 'live-run', ...input, sampleRequest: liveRequest.trim(), recordIds, confirmed, tools }
-    : demo ? { stage: 'demo-run', ...input, sampleRequest: request.trim(), tools }
-      : { stage: 'preview', ...input, files: undefined, sampleRequest: request.trim() };
+    : { stage: 'preview', ...input, files: undefined, sampleRequest: request.trim() };
   const fingerprint = JSON.stringify(payload);
   const shown = result?.mode === mode ? result : null;
   const stale = shown && shown.fingerprint !== fingerprint;
@@ -87,21 +82,12 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => setConfirmed(false), [input.skillInstructions]);
   useEffect(() => {
-    if (!demo) return;
-    const abort = new AbortController();
-    fetch('/api/plugin-builder', { signal: abort.signal, cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : null)
-      .then((status) => { if (!abort.signal.aborted) setDemoAvailable(status?.demoAvailable === true); })
-      .catch(() => { if (!abort.signal.aborted) setDemoAvailable(false); });
-    return () => abort.abort();
-  }, [demo]);
-  useEffect(() => {
     if (!live) return;
     const abort = new AbortController();
     setConnected(null);
     fetch('/api/auth/session', { signal: abort.signal, cache: 'no-store' })
       .then((response) => response.ok ? response.json() : null)
-      .then((session) => setConnected(session?.liveConnected === true))
+      .then((session) => { if (!abort.signal.aborted) setConnected(session?.liveConnected === true); })
       .catch(() => { if (!abort.signal.aborted) setConnected(false); });
     return () => abort.abort();
   }, [live]);
@@ -138,8 +124,8 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
   const incomplete = shown?.execution?.pendingScripts.length > 0 || shown?.omittedTools?.length > 0
     || shown?.recordCount < shown?.requestedRecordCount || (input.format === 'brief' && shown?.execution && !shown.brief);
   const resultLabel = stale ? 'Previous result · Rerun to apply your edits'
-    : demo || live ? `${incomplete ? 'Partial run' : 'Run complete'} · ${recordLabel}` : 'Preview complete · Fictional data';
-  const action = demo || live ? (shown ? 'Rerun skill' : 'Run skill') : (shown ? 'Run preview again' : 'Run preview');
+    : live ? `${incomplete ? 'Partial run' : 'Run complete'} · ${recordLabel}` : 'Preview complete · Fictional data';
+  const action = live ? (shown ? 'Rerun skill' : 'Run skill') : (shown ? 'Run preview again' : 'Run preview');
 
   return (
     <section className="min-w-0 rounded-xl border border-ac-light-gray bg-ac-warm-white p-4 sm:p-5" aria-labelledby={`${id}-heading`}>
@@ -152,7 +138,7 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
       {built && (
         <fieldset className="mt-3 flex flex-wrap gap-3 text-sm text-ac-dark" disabled={busy}>
           <legend className="sr-only">Test data source</legend>
-          {[['demo', 'Backstory demo'], ['live', 'My Backstory data'], ['sample', 'Fictional example']].map(([value, label]) => (
+          {[['live', 'My Backstory data'], ['sample', 'Fictional example']].map(([value, label]) => (
             <label key={value} className="flex cursor-pointer items-center gap-2 rounded-lg border border-ac-light-gray bg-white px-3 py-2 has-[:checked]:border-ac-coral has-[:checked]:bg-ac-coral/10">
               <input type="radio" name={id + '-mode'} checked={mode === value} onChange={() => { setMode(value); setError(''); setConfirmed(false); }} />
               {label}
@@ -160,18 +146,15 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
           ))}
         </fieldset>
       )}
-      {demo && (
-        <p className="mt-3 text-sm leading-6 text-ac-dark-secondary" role={demoAvailable === null ? 'status' : undefined}>
-          {demoAvailable === null ? 'Checking the demo connection…' : demoAvailable
-            ? 'Claude runs the skill on the same approved Backstory demo records each time.'
-            : 'The Backstory demo connection is awaiting setup. You can still use your own Backstory records or a fictional example.'}
-        </p>
-      )}
       {live && (
         <div className="mt-3 rounded-lg border border-ac-light-gray bg-white p-3 text-sm leading-6 text-ac-dark-secondary">
           <p>Run the skill in Claude’s sandbox on up to three accounts or opportunities you can access. Runs are read-only.</p>
-          {connected === null && <p role="status" className="mt-2">Checking your Backstory connection…</p>}
-          {connected === false && <a href={connectUrl()} className="mt-2 inline-block font-semibold text-ac-coral-dark underline">Connect Backstory for live tests</a>}
+          <BackstoryConnection connected={connected} signInUrl={connectUrl()} disabled={busy} onConnectionChange={(value) => {
+            setConnected(value);
+            setConfirmed(false);
+            setError('');
+            setResult((previous) => previous?.mode === 'live' ? null : previous);
+          }} />
           {connected && (
             <>
               <label htmlFor={id + '-records'} className="mt-3 block font-semibold text-ac-dark">Account or opportunity CRM IDs</label>
@@ -195,7 +178,7 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
           )}
         </div>
       )}
-      <label htmlFor={id} className="mt-3 block text-sm font-semibold text-ac-dark">{live || demo ? 'Test request' : 'Sample request'} <span className="font-normal text-ac-dark-secondary">Optional</span></label>
+      <label htmlFor={id} className="mt-3 block text-sm font-semibold text-ac-dark">{live ? 'Test request' : 'Sample request'} <span className="font-normal text-ac-dark-secondary">Optional</span></label>
       <textarea
         id={id}
         rows={2}
@@ -215,12 +198,12 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <Button type="button" size="sm" variant={built ? 'primary' : 'secondary'} disabled={busy || !ready} onClick={run}>
           {busy && <Loader2 size={15} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
-          {busy ? (live || demo ? 'Running skill…' : 'Generating example…') : action}
+          {busy ? (live ? 'Running skill…' : 'Generating example…') : action}
         </Button>
         {built && <Button type="button" size="sm" variant="ghost" onClick={onEdit}>Edit skill</Button>}
         {!canRun && !built && <p className="text-xs text-ac-dark-secondary">Complete the outcome and choose a format to run a preview.</p>}
       </div>
-      {busy && <p role="status" className="sr-only">{live || demo ? 'Reading Backstory records and running the skill in Claude.' : 'Generating a fictional example.'}</p>}
+      {busy && <p role="status" className="sr-only">{live ? 'Reading Backstory records and running the skill in Claude.' : 'Generating a fictional example.'}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-ac-coral-dark">{error}</p>}
       {shown && (
         <div className="mt-4 overflow-hidden rounded-lg border border-ac-light-gray bg-white">

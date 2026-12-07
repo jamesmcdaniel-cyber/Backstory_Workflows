@@ -9,6 +9,17 @@ describe('skill intake', () => {
     expect(intakeReady({ ...state, dataSources: [] })).toBe(false);
   });
 
+  it('checks each survey step without requiring answers from later steps', () => {
+    const outcome = { audience: 'Sales manager', goal: 'Find stalled renewals' };
+    expect(intakeReady(outcome, 'outcome')).toBe(true);
+    expect(intakeReady(outcome, 'data')).toBe(false);
+    const scope = { ...outcome, dataSources: ['Accounts and opportunities'], skillActions: 'Rank stalled renewals' };
+    expect(intakeReady(scope, 'data')).toBe(true);
+    expect(intakeReady(scope, 'delivery')).toBe(false);
+    expect(intakeReady({ ...scope, outputFormat: 'table' }, 'delivery')).toBe(true);
+    expect(intakeReady({ useCase: 'Describe the stalled renewals for account managers.' }, 'data')).toBe(true);
+  });
+
   it('turns guided answers into one outcome-first use case', () => {
     const result = composeSkillUseCase({
       audienceOther: 'Regional sales directors',

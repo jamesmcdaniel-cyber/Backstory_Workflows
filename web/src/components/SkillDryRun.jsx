@@ -1,19 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { FlaskConical, Loader2, Maximize2, X } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { pluginBuilderRequest } from '../lib/assistant';
 import briefTemplate from '../plugin-kit/brief/brief-template.html?raw';
 import { Button } from './ui/Button';
 import { BackstoryConnection } from './BackstoryConnection';
 import { SkillDelivery } from './SkillDelivery';
-
-const markdownComponents = {
-  table: ({ children }) => <div className="overflow-x-auto"><table className="w-full text-left">{children}</table></div>,
-  th: ({ children }) => <th className="border-b border-ac-light-gray p-2">{children}</th>,
-  td: ({ children }) => <td className="border-b border-ac-light-gray p-2 align-top">{children}</td>,
-};
 
 function RenderedBrief({ brief, fullScreen = false }) {
   const document = useMemo(() => {
@@ -56,17 +48,18 @@ function FullScreenPreview({ label, resultLabel, children }) {
   );
 }
 
-export function SkillDryRun({ input, request, onRequestChange, canRun, built = false, tools, onEdit, title }) {
+export function SkillDryRun({ input, request, onRequestChange, canRun, active, tools, onEdit, title }) {
   const id = useId();
-  const [result, setResult] = useState(null);
+  const [results, setResults] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [mode, setMode] = useState(built ? 'live' : 'sample');
+  const [mode, setMode] = useState(() => new URLSearchParams(window.location.hash.split('?')[1]).get('liveTest') === '1' ? 'live' : 'sample');
   const [connected, setConnected] = useState(null);
   const [crmIds, setCrmIds] = useState('');
   const [liveRequest, setLiveRequest] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const controller = useRef(null);
+  const previewStarted = useRef(false);
   const live = mode === 'live';
   const recordIds = [...new Set(crmIds.trim().split(/[\s,]+/).filter(Boolean))];
   const validSelection = recordIds.length > 0 && recordIds.length <= 3
@@ -76,7 +69,7 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
     ? { stage: 'live-run', ...input, sampleRequest: liveRequest.trim(), recordIds, confirmed, tools }
     : { stage: 'preview', ...input, files: undefined, sampleRequest: request.trim() };
   const fingerprint = JSON.stringify(payload);
-  const shown = result?.mode === mode ? result : null;
+  const shown = results[mode];
   const stale = shown && shown.fingerprint !== fingerprint;
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -92,16 +85,17 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
     return () => abort.abort();
   }, [live]);
 
-  async function run() {
+  const run = useCallback(async () => {
     if (!ready || controller.current) return;
+    if (!live) previewStarted.current = true;
     const pending = new AbortController();
     controller.current = pending;
     setBusy(true);
     setError('');
     try {
-      const { markdown, brief, recordCount, requestedRecordCount, execution, omittedTools } = await pluginBuilderRequest(payload, pending.signal);
+      const { markdown, brief, recordCount, requestedRecordCount, execution, omittedTools } = await pluginBuilderRequest(JSON.parse(fingerprint), pending.signal);
       if (!markdown) throw new Error('The result was empty. Try running the test again.');
-      setResult({ markdown, brief, fingerprint, mode, recordCount, requestedRecordCount, execution, omittedTools });
+      setResults((previous) => ({ ...previous, [mode]: { markdown, brief, fingerprint, recordCount, requestedRecordCount, execution, omittedTools } }));
     } catch (requestError) {
       if (!pending.signal.aborted) {
         if (live && requestError.status === 409) setConnected(false);
@@ -111,7 +105,13 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
       controller.current = null;
       if (!pending.signal.aborted) setBusy(false);
     }
-  }
+  }, [ready, live, fingerprint, mode]);
+
+  useEffect(() => {
+    if (!active || live || !ready || previewStarted.current) return;
+    const pending = window.setTimeout(() => { void run(); }, 0);
+    return () => window.clearTimeout(pending);
+  }, [active, live, ready, run]);
 
   function connectUrl() {
     const [path, query] = window.location.hash.split('?');
@@ -130,22 +130,20 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
   return (
     <section className="min-w-0 rounded-xl border border-ac-light-gray bg-ac-warm-white p-4 sm:p-5" aria-labelledby={`${id}-heading`}>
       <h3 id={`${id}-heading`} className="flex items-center gap-2 font-display text-base font-bold text-ac-dark">
-        <FlaskConical size={17} aria-hidden="true" className="text-ac-coral-dark" /> {built ? 'Run and review output' : 'Try a custom preview'}
+        <FlaskConical size={17} aria-hidden="true" className="text-ac-coral-dark" /> Run and review output
       </h3>
       <p className="mt-1 text-sm leading-6 text-ac-dark-secondary">
-        {built ? 'Review the output, revise the skill, and try it again before downloading.' : 'Generate a sample from your requirements using fictional data. Adjust your requirements or try a different request and run it again.'}
+        Review the output, revise the skill, and try it again before downloading.
       </p>
-      {built && (
-        <fieldset className="mt-3 flex flex-wrap gap-3 text-sm text-ac-dark" disabled={busy}>
-          <legend className="sr-only">Test data source</legend>
-          {[['live', 'My Backstory data'], ['sample', 'Fictional example']].map(([value, label]) => (
-            <label key={value} className="flex cursor-pointer items-center gap-2 rounded-lg border border-ac-light-gray bg-white px-3 py-2 has-[:checked]:border-ac-coral has-[:checked]:bg-ac-coral/10">
-              <input type="radio" name={id + '-mode'} checked={mode === value} onChange={() => { setMode(value); setError(''); setConfirmed(false); }} />
-              {label}
-            </label>
-          ))}
-        </fieldset>
-      )}
+      <fieldset className="mt-3 flex flex-wrap gap-3 text-sm text-ac-dark" disabled={busy}>
+        <legend className="sr-only">Test data source</legend>
+        {[['sample', 'Fictional example'], ['live', 'My Backstory data']].map(([value, label]) => (
+          <label key={value} className="flex cursor-pointer items-center gap-2 rounded-lg border border-ac-light-gray bg-white px-3 py-2 has-[:checked]:border-ac-coral has-[:checked]:bg-ac-coral/10">
+            <input type="radio" name={id + '-mode'} checked={mode === value} onChange={() => { setMode(value); setError(''); setConfirmed(false); }} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
       {live && (
         <div className="mt-3 rounded-lg border border-ac-light-gray bg-white p-3 text-sm leading-6 text-ac-dark-secondary">
           <p>Run the skill in Claude’s sandbox on up to three accounts or opportunities you can access. Runs are read-only.</p>
@@ -153,7 +151,7 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
             setConnected(value);
             setConfirmed(false);
             setError('');
-            setResult((previous) => previous?.mode === 'live' ? null : previous);
+            setResults((previous) => ({ ...previous, live: null }));
           }} />
           {connected && (
             <>
@@ -196,12 +194,11 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
         className="mt-1.5 w-full resize-none rounded-lg border border-ac-light-gray bg-white px-3 py-2 text-sm leading-6 text-ac-dark"
       />
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <Button type="button" size="sm" variant={built ? 'primary' : 'secondary'} disabled={busy || !ready} onClick={run}>
+        <Button type="button" size="sm" disabled={busy || !ready} onClick={run}>
           {busy && <Loader2 size={15} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
           {busy ? (live ? 'Running skill…' : 'Generating example…') : action}
         </Button>
-        {built && <Button type="button" size="sm" variant="ghost" onClick={onEdit}>Edit skill</Button>}
-        {!canRun && !built && <p className="text-xs text-ac-dark-secondary">Complete the outcome and choose a format to run a preview.</p>}
+        <Button type="button" size="sm" variant="ghost" onClick={onEdit}>Edit skill</Button>
       </div>
       {busy && <p role="status" className="sr-only">{live ? 'Reading Backstory records and running the skill in Claude.' : 'Generating a fictional example.'}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-ac-coral-dark">{error}</p>}
@@ -209,19 +206,13 @@ export function SkillDryRun({ input, request, onRequestChange, canRun, built = f
         <div className="mt-4 overflow-hidden rounded-lg border border-ac-light-gray bg-white">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ac-light-gray bg-ac-cream px-4 py-2">
             <p role="status" className="text-xs font-semibold text-ac-dark">{resultLabel}</p>
-            {built && (
-              <FullScreenPreview label="Delivery preview" resultLabel={resultLabel}>
-                <div className="mx-auto w-full max-w-6xl sm:p-5">
-                  <SkillDelivery markdown={shown.markdown} title={title} fallbackTitle={title} />
-                </div>
-              </FullScreenPreview>
-            )}
+            <FullScreenPreview label="Delivery preview" resultLabel={resultLabel}>
+              <div className="mx-auto w-full max-w-6xl sm:p-5">
+                <SkillDelivery markdown={shown.markdown} title={title} fallbackTitle={title} />
+              </div>
+            </FullScreenPreview>
           </div>
-          {built ? <SkillDelivery markdown={shown.markdown} title={title} fallbackTitle={title} /> : (
-            <div className="prose-ac break-words p-4">
-              <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} disallowedElements={['a', 'img']} unwrapDisallowed components={markdownComponents}>{shown.markdown}</ReactMarkdown>
-            </div>
-          )}
+          <SkillDelivery markdown={shown.markdown} title={title} fallbackTitle={title} />
           {shown.brief && (
             <details className="border-t border-ac-light-gray">
               <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-ac-dark">Open the packaged brief</summary>

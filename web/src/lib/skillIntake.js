@@ -25,13 +25,12 @@ export function intakeHasData(state) {
   return Boolean(String(state.availableData || '').trim() || state.dataSources?.length);
 }
 
-export function intakeReady(state) {
-  if (!outputFormat(state.outputFormat)) return false;
-  return String(state.useCase || '').trim().length >= 12
-    || Boolean(intakeAudience(state)
-      && String(state.goal || '').trim().length >= 8
-      && intakeHasData(state)
-      && String(state.skillActions || '').trim().length >= 8);
+export function intakeReady(state, step = 'delivery') {
+  const hasDescription = String(state.useCase || '').trim().length >= 12;
+  const hasOutcome = Boolean(intakeAudience(state) && String(state.goal || '').trim().length >= 8);
+  if (step === 'outcome') return hasDescription || hasOutcome;
+  const hasScope = hasDescription || (hasOutcome && intakeHasData(state) && String(state.skillActions || '').trim().length >= 8);
+  return hasScope && (step === 'data' || Boolean(outputFormat(state.outputFormat)));
 }
 
 export function preserveFitAnswers(previousQuestions = [], previousAnswers, nextQuestions) {

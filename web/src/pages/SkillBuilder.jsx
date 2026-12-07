@@ -18,9 +18,8 @@ import { skillRuntimeFiles } from '../lib/skillRuntimeFiles';
 import { runScriptTests, warmPython } from '../lib/scriptTests';
 import { SetupFiles } from '../components/SetupFiles';
 import { EditSkill } from '../components/EditSkill';
-import { SkillOutputPreview } from '../components/SkillOutputPreview';
 import { SkillDryRun } from '../components/SkillDryRun';
-import { composeSkillUseCase, DATA_SOURCES, intakeAudience, intakeHasData, intakeReady, OUTPUT_FORMATS, preserveFitAnswers } from '../lib/skillIntake';
+import { composeSkillUseCase, DATA_SOURCES, intakeReady, OUTPUT_FORMATS, preserveFitAnswers } from '../lib/skillIntake';
 
 // One saved session per platform, so switching tabs never loses a build.
 const storageKey = (platform) => (platform === 'claude' ? 'backstory.pluginBuilder' : `backstory.pluginBuilder.${platform}`);
@@ -42,6 +41,11 @@ const BUILD_STEPS = [
   { id: 'describe', label: 'Define the outcome', detail: 'Audience, data and delivery' },
   { id: 'fit', label: 'Confirm the fit', detail: 'Capabilities and guardrails' },
   { id: 'plugin', label: 'Build and verify', detail: 'Files, BCA checks and download' },
+];
+const INTAKE_STEPS = [
+  { id: 'outcome', label: 'Outcome', title: 'Define the outcome', help: 'Describe the outcome, or choose an audience and add a goal.' },
+  { id: 'data', label: 'Data and actions', title: 'Choose data and actions', help: 'Choose a data source and describe what the skill should do.' },
+  { id: 'delivery', label: 'Delivery', title: 'Design the delivery', help: 'Choose an output format to check what Backstory can support.' },
 ];
 const EDIT_STEPS = [
   { id: 'upload', label: 'Describe the edit', detail: 'Upload a skill and request changes' },
@@ -71,7 +75,7 @@ const FIT = {
 };
 
 const EMPTY = {
-  mode: 'guided', step: 'describe', useCase: '', audience: '', audienceOther: '', cadence: '', goal: '', challenges: '',
+  mode: 'guided', step: 'describe', intakeStep: 'outcome', useCase: '', audience: '', audienceOther: '', cadence: '', goal: '', challenges: '',
   dataSources: [], availableData: '', skillActions: '', outputFormat: '', outputNotes: '', tried: '', setup: '', attachments: [],
   scope: null, scopedUseCase: '', answers: {}, plugin: null, fileStatus: {}, timing: {},
   sampleRequest: '',
@@ -316,98 +320,109 @@ function OptionalContext({ platform, state, update }) {
 }
 
 function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
-  const ready = intakeReady(state);
+  const index = Math.max(0, INTAKE_STEPS.findIndex((item) => item.id === state.intakeStep));
+  const step = INTAKE_STEPS[index];
+  const last = index === INTAKE_STEPS.length - 1;
+  const ready = intakeReady(state, step.id);
+  const heading = useRef(null);
   const dataSources = state.dataSources || [];
   const toggleDataSource = (source) => update({ dataSources: dataSources.includes(source) ? dataSources.filter((item) => item !== source) : [...dataSources, source] });
+
+  function move(next) {
+    update({ intakeStep: INTAKE_STEPS[next].id });
+    requestAnimationFrame(() => heading.current?.focus());
+  }
+
   return (
     <form
       className="surface-card divide-y divide-ac-light-gray"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !busy) onSubmit();
+        if (!ready || busy) return;
+        if (last) onSubmit();
+        else move(index + 1);
       }}
     >
-      <section className="p-5 sm:p-6">
-        <h2 className="mb-4 font-display text-xl font-bold text-ac-dark">Define the outcome</h2>
-        <label htmlFor={`plugin-use-case-${platform}`} className={labelClass}>Describe the outcome you want</label>
-        <p id={`plugin-outcome-help-${platform}`} className="mt-1 text-sm leading-6 text-ac-dark-secondary">Who needs it, what should it help them do, and what data can they use?</p>
-        <textarea
-          id={`plugin-use-case-${platform}`}
-          aria-describedby={`plugin-outcome-help-${platform}`}
-          rows={4}
-          maxLength={1500}
-          className={cn(fieldClass, 'mt-2')}
-          value={state.useCase}
-          onChange={(event) => update({ useCase: event.target.value })}
-          placeholder="Our regional sales directors need to focus coaching time on the deals most likely to slip. They can access… The result should help them…"
-        />
-        <div className="mt-3">
-          <div className={cn(labelClass, 'mb-1.5')}>Or use an example</div>
-          <div className="flex flex-wrap gap-1.5">
-            {STARTERS.map((starter) => (
-              <Chip key={starter.label} selected={state.useCase === starter.text} onClick={() => update({ useCase: starter.text, audience: starter.audience, audienceOther: '', cadence: starter.cadence, outputFormat: starter.outputFormat })}>
-                {starter.label}
-              </Chip>
-            ))}
-          </div>
-        </div>
-        <p className="mt-6 border-t border-ac-light-gray pt-5 text-sm leading-6 text-ac-dark-secondary">Use the questions below to add detail or replace the description.</p>
-        <div className="mt-4 grid gap-5 sm:grid-cols-2">
-          <div className="min-w-0 space-y-5">
-            <AudienceQuestion state={state} update={update} />
-            <div>
-              <label htmlFor={`plugin-goal-${platform}`} className={cn(labelClass, 'block')}>What goal should it achieve?</label>
-              <textarea id={`plugin-goal-${platform}`} rows={3} maxLength={300} className={cn(fieldClass, 'mt-1.5')} value={state.goal} onChange={(event) => update({ goal: event.target.value })} placeholder="Help managers focus coaching time on the deals that need intervention this week." />
+      <ol aria-label="Intake progress" className="grid grid-cols-3 gap-2 px-5 pb-3 pt-4 sm:px-6">
+        {INTAKE_STEPS.map((item, i) => (
+          <li key={item.id} aria-current={i === index ? 'step' : undefined} className={cn('border-b-2 pb-2 text-xs leading-5 sm:text-sm', i <= index ? 'border-ac-coral text-ac-coral-dark' : 'border-ac-light-gray text-ac-dark-secondary', i === index && 'font-semibold')}>
+            <span className="mr-1 tabular-nums">{i + 1}.</span>{item.label}
+          </li>
+        ))}
+      </ol>
+      <section aria-labelledby={`intake-heading-${platform}`} className="p-5 sm:p-6">
+        <h2 id={`intake-heading-${platform}`} ref={heading} tabIndex={-1} className="mb-4 scroll-mt-32 font-display text-xl font-bold text-ac-dark outline-none lg:scroll-mt-24">{step.title}</h2>
+        {step.id === 'outcome' && (
+          <>
+            <label htmlFor={`plugin-use-case-${platform}`} className={labelClass}>Describe the outcome you want</label>
+            <p id={`plugin-outcome-help-${platform}`} className="mt-1 text-sm leading-6 text-ac-dark-secondary">Who needs it, what should it help them do, and what data can they use?</p>
+            <textarea
+              id={`plugin-use-case-${platform}`}
+              aria-describedby={`plugin-outcome-help-${platform}`}
+              rows={4}
+              maxLength={1500}
+              className={cn(fieldClass, 'mt-2')}
+              value={state.useCase}
+              onChange={(event) => update({ useCase: event.target.value })}
+              placeholder="Our regional sales directors need to focus coaching time on the deals most likely to slip. They can access… The result should help them…"
+            />
+            <div className="mt-3">
+              <div className={cn(labelClass, 'mb-1.5')}>Or use an example</div>
+              <div className="flex flex-wrap gap-1.5">
+                {STARTERS.map((starter) => (
+                  <Chip key={starter.label} selected={state.useCase === starter.text} onClick={() => update({ useCase: starter.text, audience: starter.audience, audienceOther: '', cadence: starter.cadence, outputFormat: starter.outputFormat })}>
+                    {starter.label}
+                  </Chip>
+                ))}
+              </div>
             </div>
-            <div>
-              <label htmlFor={`plugin-challenges-${platform}`} className={cn(labelClass, 'block')}>What challenges are they facing? <span className="font-normal text-ac-med-gray">Optional</span></label>
-              <textarea id={`plugin-challenges-${platform}`} rows={3} maxLength={300} className={cn(fieldClass, 'mt-1.5')} value={state.challenges} onChange={(event) => update({ challenges: event.target.value })} placeholder="Reports are inconsistent, risks are found too late, and every manager reviews a different set of signals…" />
+            <div className="mt-6 grid gap-5 border-t border-ac-light-gray pt-5 sm:grid-cols-2">
+              <AudienceQuestion state={state} update={update} />
+              <div>
+                <label htmlFor={`plugin-goal-${platform}`} className={cn(labelClass, 'block')}>What goal should it achieve?</label>
+                <textarea id={`plugin-goal-${platform}`} rows={3} maxLength={300} className={cn(fieldClass, 'mt-1.5')} value={state.goal} onChange={(event) => update({ goal: event.target.value })} placeholder="Help managers focus coaching time on the deals that need intervention this week." />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor={`plugin-challenges-${platform}`} className={cn(labelClass, 'block')}>What challenges are they facing? <span className="font-normal text-ac-med-gray">Optional</span></label>
+                <textarea id={`plugin-challenges-${platform}`} rows={3} maxLength={300} className={cn(fieldClass, 'mt-1.5')} value={state.challenges} onChange={(event) => update({ challenges: event.target.value })} placeholder="Reports are inconsistent, risks are found too late, and every manager reviews a different set of signals…" />
+              </div>
             </div>
-            <CadenceQuestion state={state} update={update} />
-          </div>
-          <div className="min-w-0 space-y-5">
+          </>
+        )}
+        {step.id === 'data' && (
+          <div className="space-y-5">
+            {ready && <p className="text-sm leading-6 text-ac-dark-secondary">If your outcome already covers these details, you can continue.</p>}
             <fieldset>
               <legend className={cn(labelClass, 'mb-1.5')}>What data can they access?</legend>
               <div className="flex flex-wrap gap-1.5">{DATA_SOURCES.map((source) => <Chip key={source} selected={dataSources.includes(source)} onClick={() => toggleDataSource(source)}>{source}</Chip>)}</div>
               <textarea rows={2} maxLength={400} aria-label="Other available data or fields" className={cn(fieldClass, 'mt-2')} value={state.availableData} onChange={(event) => update({ availableData: event.target.value })} placeholder="Other sources or exact fields, if known. Field API names can also be added later." />
-              {!intakeHasData(state) && !state.useCase.trim() && <p className="mt-1 text-[12px] text-ac-med-gray">Choose a source or describe the data available.</p>}
             </fieldset>
             <div>
               <label htmlFor={`plugin-actions-${platform}`} className={cn(labelClass, 'block')}>What should the skill do?</label>
               <textarea id={`plugin-actions-${platform}`} rows={4} maxLength={400} className={cn(fieldClass, 'mt-1.5')} value={state.skillActions} onChange={(event) => update({ skillActions: event.target.value })} placeholder="Review open deals, identify risk with dated evidence, prioritize them and recommend the next coaching question…" />
             </div>
+            <CadenceQuestion state={state} update={update} />
           </div>
-        </div>
-      </section>
-
-      <section className="p-5 sm:p-6">
-        <h2 className="mb-4 font-display text-xl font-bold text-ac-dark">Design the delivery</h2>
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <OutputQuestion platform={platform} state={state} update={update} />
-          <SkillOutputPreview format={state.outputFormat} audience={intakeAudience(state)} goal={state.goal || state.useCase} />
-        </div>
-        <div className="mt-5">
-          <SkillDryRun
-            input={{ platform, useCase: composeSkillUseCase(state), cadence: state.cadence, setup: state.setup, format: state.outputFormat }}
-            request={state.sampleRequest}
-            onRequestChange={(sampleRequest) => update({ sampleRequest })}
-            canRun={ready && !busy}
-          />
-        </div>
-      </section>
-
-      <div className="space-y-3 p-5 sm:p-6">
-        <OptionalContext platform={platform} state={state} update={update} />
-        <p className="text-xs leading-5 text-ac-dark-secondary">What you type and upload goes to our AI provider to build the skill. Leave out customer names and confidential information.</p>
-        <ErrorNote message={error} />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl bg-ac-warm-white px-5 py-4 sm:px-6">
-        {busy ? <Busy>Checking what Backstory can do here…</Busy> : (
-          <p className="text-sm text-ac-dark-secondary">
-            {ready ? 'Next, review what Backstory can support.' : 'Describe the outcome or answer the questions, then choose an output format.'}
-          </p>
         )}
-        <Button type="submit" disabled={!ready || busy}>Check Backstory fit</Button>
+        {last && (
+          <div className="space-y-5">
+            <OutputQuestion platform={platform} state={state} update={update} />
+            <OptionalContext platform={platform} state={state} update={update} />
+            <p className="text-xs leading-5 text-ac-dark-secondary">What you type and upload goes to our AI provider to build the skill. Leave out customer names and confidential information.</p>
+            <ErrorNote message={error} />
+          </div>
+        )}
+      </section>
+
+      <div className="space-y-3 rounded-b-xl bg-ac-warm-white px-5 py-4 sm:px-6">
+        {busy && <Busy>Checking what Backstory can do here…</Busy>}
+        {!ready && <p className="text-sm text-ac-dark-secondary">{step.help}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {index > 0 && <Button type="button" variant="secondary" disabled={busy} onClick={() => move(index - 1)}><ArrowLeft size={15} aria-hidden="true" /> Back</Button>}
+          <Button className="ml-auto" type="submit" disabled={!ready || busy}>
+            {last ? 'Check Backstory fit' : 'Continue'} <ArrowRight size={15} aria-hidden="true" />
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -682,7 +697,7 @@ function TestsPanel({ platform, plugin, busy, onRunTests }) {
   );
 }
 
-function PluginStep({ platform, state, busy, error, testing, writing, validation, onRefine, onRetry, onRebuild, onReset, onSampleRequestChange }) {
+function PluginStep({ platform, state, active, busy, error, testing, writing, validation, onRefine, onRetry, onRebuild, onReset, onSampleRequestChange }) {
   const host = PLATFORM_LABEL[platform];
   const { plugin, fileStatus } = state;
   const [change, setChange] = useState('');
@@ -712,12 +727,12 @@ function PluginStep({ platform, state, busy, error, testing, writing, validation
 
         <div ref={testRef} hidden={writing || busy || !skillMd} tabIndex={-1} className="mt-4 scroll-mt-24 outline-none">
           <SkillDryRun
-            built
+            active={active}
             title={plugin.title}
             input={{
               platform,
               format,
-              useCase: state.scopedUseCase || state.useCase,
+              useCase: state.scopedUseCase || composeSkillUseCase(state),
               answers: (state.scope?.questions || []).map((item, index) => ({ question: item.question, answer: state.answers[index] || '' })),
               skillInstructions: previewInstructions,
               files: runtimeFiles,
@@ -895,7 +910,7 @@ function BuilderFlow({ platform, active }) {
       return;
     }
     setError('');
-    update({ step });
+    update(step === 'describe' ? { step, intakeStep: 'outcome' } : { step });
   }
 
   // Survives a trip to the connect guide and back, since a built plugin costs minutes to redo.
@@ -1172,6 +1187,7 @@ function BuilderFlow({ platform, active }) {
               <PluginStep
                 platform={platform}
                 state={state}
+                active={active && !editing}
                 busy={busy}
                 error={error}
                 testing={testing}

@@ -129,11 +129,13 @@ describe('normalizeBlueprint', () => {
 describe('parseRequest', () => {
   it('accepts a minimal request', () => {
     expect(parseRequest({ stage: 'scope', useCase: ' Review renewals ' })).toMatchObject({ stage: 'scope', useCase: 'Review renewals' });
+    const combinedOutcome = 'x'.repeat(3500);
+    expect(parseRequest({ stage: 'scope', useCase: combinedOutcome })).toMatchObject({ useCase: combinedOutcome });
   });
   it('rejects bad shapes and oversized input rather than truncating', () => {
     expect(parseRequest({ stage: 'generate', useCase: 'x' })).toBeNull();
     expect(parseRequest({ stage: 'scope' })).toBeNull();
-    expect(parseRequest({ stage: 'scope', useCase: 'x'.repeat(2001) })).toBeNull();
+    expect(parseRequest({ stage: 'scope', useCase: 'x'.repeat(4001) })).toBeNull();
     expect(parseRequest({ stage: 'scope', useCase: 'x', setup: 'x'.repeat(3001) })).toBeNull();
     expect(parseRequest({ stage: 'scope', useCase: 'x', cadence: 'hourly' })).toBeNull();
     expect(parseRequest({ stage: 'scope', useCase: 'x', audience: 'Astronaut' })).toBeNull();

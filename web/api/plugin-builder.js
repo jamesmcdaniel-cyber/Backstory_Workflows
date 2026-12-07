@@ -2,12 +2,12 @@ import { CADENCES, PLATFORMS, isGeneratedPath } from '../src/lib/pluginFormat.js
 import { SETUP_LIMITS } from '../src/lib/setupFiles.js';
 import { AUDIENCES, runBlueprint, runDeliveryPreview, runEditFile, runEditPlan, runFile, runFix, runLiveDelivery, runScope } from './_pluginBuilder.js';
 import { EDIT_LIMITS } from '../src/lib/editPackage.js';
-import { outputFormat } from '../src/lib/skillIntake.js';
+import { MAX_SKILL_USE_CASE, outputFormat } from '../src/lib/skillIntake.js';
 import { clearCookie, LIVE_COOKIE, noStore, readLiveConnection, requestBaseUrl, requireSkillBuilderAuth } from './_auth.js';
 import { LiveRunError, readLiveEvidence, readRecordSelection } from './_skillLiveRun.js';
 import { parseRuntimeFiles, runPackagedSkill } from './_skillRuntime.js';
 
-const LIMITS = { useCase: 2000, tried: 4000, setup: 3000, answer: 500, change: 1000, blueprint: 60000, file: 40000, testOutput: 8000 };
+const LIMITS = { useCase: MAX_SKILL_USE_CASE, tried: 4000, setup: 3000, answer: 500, change: 1000, blueprint: 60000, file: 40000, testOutput: 8000 };
 const STAGES = ['scope', 'blueprint', 'file', 'fix', 'edit-plan', 'edit-file', 'preview', 'live-run'];
 const EDIT_STAGES = new Set(['edit-plan', 'edit-file']);
 const packagePathOk = (path) => typeof path === 'string' && path.length > 0 && path.length <= 300 && !path.includes('..') && !path.startsWith('/') && /^[\w./ -]+$/.test(path);

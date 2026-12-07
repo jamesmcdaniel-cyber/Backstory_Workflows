@@ -60,8 +60,7 @@ const STARTERS = [
 ];
 
 const START_PATHS = [
-  { value: 'brief', label: 'Write a brief', description: 'Describe the use case and outcome in your own words.', icon: FileText },
-  { value: 'guided', label: 'Guided questions', description: 'Work through audience, goal and data.', icon: ListChecks },
+  { value: 'guided', label: 'Guided questions', description: 'Describe the outcome and add details about the audience, goal and data.', icon: ListChecks },
   { value: 'edit', label: 'Upload and modify', description: 'Start from a Claude plugin or ChatGPT skill you already have.', icon: Upload },
 ];
 
@@ -72,7 +71,7 @@ const FIT = {
 };
 
 const EMPTY = {
-  mode: 'brief', step: 'describe', useCase: '', audience: '', audienceOther: '', cadence: '', goal: '', challenges: '',
+  mode: 'guided', step: 'describe', useCase: '', audience: '', audienceOther: '', cadence: '', goal: '', challenges: '',
   dataSources: [], availableData: '', skillActions: '', outputFormat: '', outputNotes: '', tried: '', setup: '', attachments: [],
   scope: null, scopedUseCase: '', answers: {}, plugin: null, fileStatus: {}, timing: {},
   sampleRequest: '',
@@ -89,7 +88,7 @@ function loadSaved(platform) {
     const fileStatus = Object.fromEntries(Object.entries(saved.fileStatus || {}).map(([path, status]) => [path, status === 'writing' ? 'error' : status]));
     // Tests stopped by a reload are reported as not run, with a button to run them again.
     const tests = saved.plugin?.tests && Object.fromEntries(Object.entries(saved.plugin.tests).map(([name, test]) => [name, TESTING.has(test.status) ? { ...test, status: 'stopped' } : test]));
-    const mode = saved.mode === 'new' || !['brief', 'guided', 'edit'].includes(saved.mode) ? 'brief' : saved.mode;
+    const mode = saved.mode === 'edit' ? 'edit' : 'guided';
     return { ...saved, mode, fileStatus, plugin: saved.plugin && { ...saved.plugin, tests } };
   } catch {
     return EMPTY;
@@ -201,10 +200,10 @@ function ToolChips({ tools }) {
   );
 }
 
-function AudienceQuestion({ platform, state, update, required }) {
+function AudienceQuestion({ state, update }) {
   return (
     <fieldset>
-      <legend className={cn(labelClass, 'mb-1.5')}>Who is it for? {!required && <span className="font-normal text-ac-med-gray">Optional</span>}</legend>
+      <legend className={cn(labelClass, 'mb-1.5')}>Who is it for?</legend>
       <div className="flex flex-wrap gap-1.5">
         {AUDIENCES.map((audience) => (
           <Chip key={audience} selected={!state.audienceOther && state.audience === audience} onClick={() => update({ audience: state.audience === audience && !state.audienceOther ? '' : audience, audienceOther: '' })}>
@@ -317,8 +316,7 @@ function OptionalContext({ platform, state, update }) {
 }
 
 function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
-  const mode = state.mode === 'guided' ? 'guided' : 'brief';
-  const ready = intakeReady(state, mode);
+  const ready = intakeReady(state);
   const dataSources = state.dataSources || [];
   const toggleDataSource = (source) => update({ dataSources: dataSources.includes(source) ? dataSources.filter((item) => item !== source) : [...dataSources, source] });
   return (
@@ -331,41 +329,32 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
     >
       <section className="p-5 sm:p-6">
         <h2 className="mb-4 font-display text-xl font-bold text-ac-dark">Define the outcome</h2>
-      {mode === 'brief' ? (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <div className="min-w-0">
-            <label htmlFor={`plugin-use-case-${platform}`} className={labelClass}>Describe the outcome you want</label>
-            <p id={`plugin-brief-help-${platform}`} className="mt-1 text-sm leading-6 text-ac-dark-secondary">Who needs it, what should it help them do, and what data can they use?</p>
-            <textarea
-              id={`plugin-use-case-${platform}`}
-              aria-describedby={`plugin-brief-help-${platform}`}
-              rows={4}
-              maxLength={1500}
-              className={cn(fieldClass, 'mt-2')}
-              value={state.useCase}
-              onChange={(event) => update({ useCase: event.target.value })}
-              placeholder="Our regional sales directors need to focus coaching time on the deals most likely to slip. They can access… The result should help them…"
-            />
-            <div className="mt-3">
-              <div className={cn(labelClass, 'mb-1.5')}>Or use an example</div>
-              <div className="flex flex-wrap gap-1.5">
-                {STARTERS.map((starter) => (
-                  <Chip key={starter.label} selected={state.useCase === starter.text} onClick={() => update({ useCase: starter.text, audience: starter.audience, audienceOther: '', cadence: starter.cadence, outputFormat: starter.outputFormat })}>
-                    {starter.label}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="min-w-0 self-start space-y-4 rounded-xl border border-ac-light-gray bg-ac-warm-white p-4">
-            <AudienceQuestion platform={platform} state={state} update={update} required={false} />
-            <CadenceQuestion state={state} update={update} />
+        <label htmlFor={`plugin-use-case-${platform}`} className={labelClass}>Describe the outcome you want</label>
+        <p id={`plugin-outcome-help-${platform}`} className="mt-1 text-sm leading-6 text-ac-dark-secondary">Who needs it, what should it help them do, and what data can they use?</p>
+        <textarea
+          id={`plugin-use-case-${platform}`}
+          aria-describedby={`plugin-outcome-help-${platform}`}
+          rows={4}
+          maxLength={1500}
+          className={cn(fieldClass, 'mt-2')}
+          value={state.useCase}
+          onChange={(event) => update({ useCase: event.target.value })}
+          placeholder="Our regional sales directors need to focus coaching time on the deals most likely to slip. They can access… The result should help them…"
+        />
+        <div className="mt-3">
+          <div className={cn(labelClass, 'mb-1.5')}>Or use an example</div>
+          <div className="flex flex-wrap gap-1.5">
+            {STARTERS.map((starter) => (
+              <Chip key={starter.label} selected={state.useCase === starter.text} onClick={() => update({ useCase: starter.text, audience: starter.audience, audienceOther: '', cadence: starter.cadence, outputFormat: starter.outputFormat })}>
+                {starter.label}
+              </Chip>
+            ))}
           </div>
         </div>
-      ) : (
-        <div className="grid gap-5 sm:grid-cols-2">
+        <p className="mt-6 border-t border-ac-light-gray pt-5 text-sm leading-6 text-ac-dark-secondary">Use the questions below to add detail or replace the description.</p>
+        <div className="mt-4 grid gap-5 sm:grid-cols-2">
           <div className="min-w-0 space-y-5">
-            <AudienceQuestion platform={platform} state={state} update={update} required />
+            <AudienceQuestion state={state} update={update} />
             <div>
               <label htmlFor={`plugin-goal-${platform}`} className={cn(labelClass, 'block')}>What goal should it achieve?</label>
               <textarea id={`plugin-goal-${platform}`} rows={3} maxLength={300} className={cn(fieldClass, 'mt-1.5')} value={state.goal} onChange={(event) => update({ goal: event.target.value })} placeholder="Help managers focus coaching time on the deals that need intervention this week." />
@@ -381,7 +370,7 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
               <legend className={cn(labelClass, 'mb-1.5')}>What data can they access?</legend>
               <div className="flex flex-wrap gap-1.5">{DATA_SOURCES.map((source) => <Chip key={source} selected={dataSources.includes(source)} onClick={() => toggleDataSource(source)}>{source}</Chip>)}</div>
               <textarea rows={2} maxLength={400} aria-label="Other available data or fields" className={cn(fieldClass, 'mt-2')} value={state.availableData} onChange={(event) => update({ availableData: event.target.value })} placeholder="Other sources or exact fields, if known. Field API names can also be added later." />
-              {!intakeHasData(state) && <p className="mt-1 text-[12px] text-ac-med-gray">Choose a source or describe the data available.</p>}
+              {!intakeHasData(state) && !state.useCase.trim() && <p className="mt-1 text-[12px] text-ac-med-gray">Choose a source or describe the data available.</p>}
             </fieldset>
             <div>
               <label htmlFor={`plugin-actions-${platform}`} className={cn(labelClass, 'block')}>What should the skill do?</label>
@@ -389,18 +378,17 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
             </div>
           </div>
         </div>
-      )}
       </section>
 
       <section className="p-5 sm:p-6">
         <h2 className="mb-4 font-display text-xl font-bold text-ac-dark">Design the delivery</h2>
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <OutputQuestion platform={platform} state={state} update={update} />
-          <SkillOutputPreview format={state.outputFormat} audience={intakeAudience(state)} goal={mode === 'guided' ? state.goal : state.useCase} />
+          <SkillOutputPreview format={state.outputFormat} audience={intakeAudience(state)} goal={state.goal || state.useCase} />
         </div>
         <div className="mt-5">
           <SkillDryRun
-            input={{ platform, useCase: composeSkillUseCase(state, mode), cadence: state.cadence, setup: state.setup, format: state.outputFormat }}
+            input={{ platform, useCase: composeSkillUseCase(state), cadence: state.cadence, setup: state.setup, format: state.outputFormat }}
             request={state.sampleRequest}
             onRequestChange={(sampleRequest) => update({ sampleRequest })}
             canRun={ready && !busy}
@@ -416,7 +404,7 @@ function DescribeStep({ platform, state, update, busy, error, onSubmit }) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl bg-ac-warm-white px-5 py-4 sm:px-6">
         {busy ? <Busy>Checking what Backstory can do here…</Busy> : (
           <p className="text-sm text-ac-dark-secondary">
-            {ready ? 'Next: review what Backstory can support.' : mode === 'brief' ? 'Add a brief and choose an output format to continue.' : 'Add the audience, goal, data, skill actions and output format to continue.'}
+            {ready ? 'Next, review what Backstory can support.' : 'Describe the outcome or answer the questions, then choose an output format.'}
           </p>
         )}
         <Button type="submit" disabled={!ready || busy}>Check Backstory fit</Button>
@@ -957,8 +945,7 @@ function BuilderFlow({ platform, active }) {
   });
 
   function checkFit(useCase) {
-    const intakeMode = state.mode === 'guided' ? 'guided' : 'brief';
-    const submittedUseCase = useCase || composeSkillUseCase(state, intakeMode);
+    const submittedUseCase = useCase || composeSkillUseCase(state);
     update({ timing: {} });
     return run({ stage: 'scope', ...base(submittedUseCase), ...withFiles(), answers: undefined }, (scope) => {
       setState((current) => ({
@@ -968,7 +955,7 @@ function BuilderFlow({ platform, active }) {
         answers: preserveFitAnswers(current.scope?.questions, current.answers, scope.questions),
         step: 'fit',
       }));
-      recordAssistantEvent('plugin_builder_scope', { fit: scope.fit, platform, startPath: intakeMode, outputFormat: state.outputFormat });
+      recordAssistantEvent('plugin_builder_scope', { fit: scope.fit, platform, startPath: 'guided', outputFormat: state.outputFormat });
     });
   }
 
@@ -1130,7 +1117,7 @@ function BuilderFlow({ platform, active }) {
       <div className="min-w-0">
         <fieldset className="mb-5 min-w-0">
           <legend className="mb-2 text-sm font-semibold text-ac-dark">How would you like to start?</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             {START_PATHS.map(({ value, label, description, icon: Icon }) => (
               <label key={value} className="relative min-w-0 cursor-pointer">
                 <input

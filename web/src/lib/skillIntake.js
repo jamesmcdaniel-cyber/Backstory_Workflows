@@ -13,6 +13,8 @@ export const DATA_SOURCES = [
   'Company news',
 ];
 
+export const MAX_SKILL_USE_CASE = 4000;
+
 export const outputFormat = (value) => OUTPUT_FORMATS.find((item) => item.value === value);
 
 export function intakeAudience(state) {
@@ -23,17 +25,13 @@ export function intakeHasData(state) {
   return Boolean(String(state.availableData || '').trim() || state.dataSources?.length);
 }
 
-export function intakeReady(state, mode = 'brief') {
-  if (!state.outputFormat) return false;
-  if (mode === 'guided') {
-    return Boolean(
-      intakeAudience(state)
+export function intakeReady(state) {
+  if (!outputFormat(state.outputFormat)) return false;
+  return String(state.useCase || '').trim().length >= 12
+    || Boolean(intakeAudience(state)
       && String(state.goal || '').trim().length >= 8
       && intakeHasData(state)
-      && String(state.skillActions || '').trim().length >= 8,
-    );
-  }
-  return String(state.useCase || '').trim().length >= 12;
+      && String(state.skillActions || '').trim().length >= 8);
 }
 
 export function preserveFitAnswers(previousQuestions = [], previousAnswers, nextQuestions) {
@@ -54,26 +52,20 @@ const line = (label, value) => {
   return clean ? `${label}: ${clean}` : '';
 };
 
-export function composeSkillUseCase(state, mode = 'brief') {
+export function composeSkillUseCase(state) {
   const format = outputFormat(state.outputFormat);
   const data = [
     ...(state.dataSources || []),
     String(state.availableData || '').trim(),
   ].filter(Boolean).join('; ');
   const output = [format?.label, String(state.outputNotes || '').trim()].filter(Boolean).join(' — ');
-  const parts = mode === 'guided'
-    ? [
-      line('Who it is for', intakeAudience(state)),
-      line('Desired outcome', state.goal),
-      line('Challenges today', state.challenges),
-      line('Data they can access', data),
-      line('What the skill should do', state.skillActions),
-      line('Desired output', output),
-    ]
-    : [
-      String(state.useCase || '').trim(),
-      line('Who it is for', intakeAudience(state)),
-      line('Desired output', output),
-    ];
-  return parts.filter(Boolean).join('\n').slice(0, 2000);
+  return [
+    String(state.useCase || '').trim(),
+    line('Who it is for', intakeAudience(state)),
+    line('Desired outcome', state.goal),
+    line('Challenges today', state.challenges),
+    line('Data they can access', data),
+    line('What the skill should do', state.skillActions),
+    line('Desired output', output),
+  ].filter(Boolean).join('\n');
 }

@@ -1,3 +1,5 @@
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { readRole } from '../data/setupGuides';
 import { isAudienceRole } from '../data/audienceRoles.js';
 // web/src/lib/chatStore.jsx
 // One shared Librarian conversation for the whole app. The floating widget
@@ -25,6 +27,8 @@ const ChatContext = createContext(null);
 const storage = typeof window !== 'undefined' ? window.localStorage : null;
 const API_MESSAGE_CAP = 20;
 
+const audiences = { manager: 'manager', executive: 'executive', ops: 'ops', seller: 'sales', admin: 'it', cs: 'csm' };
+
 export function ChatProvider({ children }) {
   const [turns, setTurns] = useState(() => loadTurns(storage));
   const [pending, setPending] = useState(false);
@@ -35,7 +39,12 @@ export function ChatProvider({ children }) {
   const [buildAttachmentsReady, setBuildAttachmentsReady] = useState(false);
   const [attachError, setAttachError] = useState('');
   const [mode, setMode] = useState('chat'); // 'chat' | 'builder'
-  const [audienceRole, setAudienceRoleState] = useState(() => getAudienceRole());
+  const [savedAudience, setAudienceRoleState] = useState(() => getAudienceRole());
+  const [params, setParams] = useSearchParams();
+  const { pathname } = useLocation();
+  // Shared guide links tailor this conversation without overwriting a saved preference.
+  const gridRole = ['/', '/guides/insights'].includes(pathname) ? readRole(params) : '';
+  const audienceRole = audiences[gridRole] || savedAudience;
   const persona = useMemo(() => getPersona(), []);
   const controllerRef = useRef(null);
   const lastRequestRef = useRef(null);
@@ -59,6 +68,13 @@ export function ChatProvider({ children }) {
 
   function setAudienceRole(value) {
     if (!isAudienceRole(value)) return;
+    if (gridRole) {
+      const role = Object.keys(audiences).find(key => audiences[key] === value);
+      const next = new URLSearchParams(params);
+      if (role) next.set('role', role);
+      else next.delete('role');
+      setParams(next, { replace: true });
+    }
     setAudienceRoleState(value);
     saveAudienceRole(value);
     recordAssistantEvent('audience_role_changed', { audienceRole: value });

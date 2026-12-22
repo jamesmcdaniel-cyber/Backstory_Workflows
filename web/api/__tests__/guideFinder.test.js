@@ -5,6 +5,8 @@ import { guides, filterGuides } from '../../src/data/setupGuides.js';
 it.each([
   ['executive', 'benchmark', 'benchmark'],
   ['seller', 'engagement', 'engagement'],
+  ['manager', 'engagement', 'engagement'],
+  ['executive', 'engagement', 'executive-engagement'],
   ['ops', 'alert', 'alert'],
   ['ops', 'trends', 'activities'],
   ['executive', 'deals', 'mcp'],
@@ -14,7 +16,7 @@ it.each([
 });
 
 it('filters by type and retains all resources after reset', () => {
-  expect(filterGuides({ type: 'API' }).map(g => g.id)).toEqual(['benchmark', 'alert', 'activities', 'api', 'tokens']);
+  expect(filterGuides({ type: 'API' }).map(g => g.id)).toEqual(['benchmark', 'executive-engagement', 'alert', 'activities', 'api', 'tokens']);
   expect(filterGuides({})).toEqual(guides);
 });
 

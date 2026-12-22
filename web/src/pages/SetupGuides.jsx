@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { SectionHero } from '../components/SectionHero';
 import { Button } from '../components/ui/Button';
-import { guides, goals, roles, filterGuides } from '../data/setupGuides';
+import { guides, goals, roles, filterGuides, readRole, withRole } from '../data/setupGuides';
 
 const initial = { role: '', goal: '', type: '', detail: '' };
 const types = Object.fromEntries(guides.map(g => [g.type, g.type]));
@@ -18,9 +18,9 @@ function Filter({ label, all, options, value, change }) {
   </label>;
 }
 
-function Resource({ guide, reason, rank }) {
+function Resource({ guide, reason, rank, role }) {
   return (
-    <Link to={guide.to} className={'surface-card flex flex-col gap-2 p-5 no-underline transition hover:border-ac-coral hover:shadow-cardhover ' + (reason ? 'border-ac-coral bg-ac-horizon-50' : '')}>
+    <Link to={guide.to.startsWith('/guides/insights') && !(guide.id === 'engagement' && role === 'executive') ? withRole(guide.to, role) : guide.to} className={'surface-card flex flex-col gap-2 p-5 no-underline transition hover:border-ac-coral hover:shadow-cardhover ' + (reason ? 'border-ac-coral bg-ac-horizon-50' : '')}>
       <span className="font-mono text-xs uppercase tracking-wider text-ac-coral-dark">
         {reason && (rank === 0 ? 'Start here · ' : 'Next · ')}{guide.type}
       </span>
@@ -32,7 +32,8 @@ function Resource({ guide, reason, rank }) {
 }
 
 export function SetupGuides() {
-  const [query, setQuery] = useState(initial);
+  const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState(() => ({ ...initial, role: readRole(params) }));
   const [matches, setMatches] = useState([]);
   const [status, setStatus] = useState('');
   const request = useRef(null);
@@ -42,6 +43,7 @@ export function SetupGuides() {
     request.current?.abort();
     setMatches([]);
     setStatus('');
+    if ('role' in patch) setParams(patch.role ? { role: patch.role } : {}, { replace: true });
     setQuery({ ...query, ...patch });
   }
 
@@ -72,7 +74,7 @@ export function SetupGuides() {
       <SectionHero eyebrow="Setup Guides" title="What do you want to accomplish?"
         subtitle="Filter the library by role and goal, or describe your task and let AI recommend where to start."
         image="meeting-bg-02.jpg">
-        <Link className="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4" to="/guides/insights">See where to go by role and use case →</Link>
+        <Link className="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4" to={withRole('/guides/insights', query.role)}>See where to go by role and use case →</Link>
       </SectionHero>
       <form className="surface-card p-5 sm:p-6" onSubmit={recommend}>
         <div className="grid gap-4 md:grid-cols-3">
@@ -99,13 +101,13 @@ export function SetupGuides() {
         {matches.length > 0 && <section>
           <h2 className="mb-4 mt-7 text-xl font-bold">AI recommendations</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {matches.map((m, i) => <Resource key={m.id} guide={m.guide} reason={m.reason} rank={i} />)}
+            {matches.map((m, i) => <Resource role={query.role} key={m.id} guide={m.guide} reason={m.reason} rank={i} />)}
           </div>
         </section>}
         {filtered.length > 0 ? <section>
           <h2 className="mb-4 mt-7 text-xl font-bold">{matches.length ? 'More resources' : 'Setup resources'} ({filtered.length})</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filtered.map(g => <Resource key={g.id} guide={g} />)}
+            {filtered.map(g => <Resource role={query.role} key={g.id} guide={g} />)}
           </div>
         </section> : !matches.length && <p className="mt-5">No resources match all three filters. Clear a filter or ask AI for a suggestion.</p>}
       </div>

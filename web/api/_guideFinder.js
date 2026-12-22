@@ -12,7 +12,7 @@ export const guideRequest = z.object({
 
 export function guideInstructions(candidates = guides) {
   return `For rep benchmarking or what top sellers do differently, prioritize benchmark. Use Backstory reporting or the API for custom analysis. Exclude MCP from rep benchmarking.
-For a quick visual check of account engagement use engagement (Engagement dashboards). For an email alert with deal context use alert (API + MCP), then email-setup for delivery. For email transport alone use email-setup.
+For "is my customer going quiet?" or checking account engagement, use the stated role or selected audience. For an executive, CRO or senior leader, lead with executive-engagement (ask via MCP for an on-demand briefing or use an API alert for ongoing monitoring). For a frontline manager, seller, customer success or no stated role, lead with engagement (Engagement dashboards). For a specifically requested visual check use engagement regardless of role. Avoid executive-engagement for non-executives. For an email alert with deal context use alert (API + MCP), then email-setup for delivery. For email transport alone use email-setup.
 Prefer the specific task over a typical role. For activity trends start with activities, for deal participants and conversations start with mcp, for current-quarter pipeline risk start with insights (SalesAI signals in Glass).
 Respect an explicitly requested resource type. Glass signals are in the Backstory platform, distinct from downloadable skills. Only choose from the supplied catalog. Return no matches for unrelated requests.
 For each choice, give a concrete first action and why it fits in under 35 words. Plain text, no URLs or invented capabilities.

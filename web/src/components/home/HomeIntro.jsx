@@ -4,13 +4,15 @@
 // an "Ask any question" explainer that shows what goes into an answer, so a
 // first-time visitor knows what to ask before they reach the composer.
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { readRole, withRole } from '../../data/setupGuides';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowRight, BookOpen, Check, Code2, FileText, Plug, Sparkles, Wand2, Workflow } from 'lucide-react';
 import { SectionHero } from '../SectionHero';
 import { MCP_TOOLS } from '../../data/mcpTools';
 import { cn } from '../../lib/cn';
 
 export function LibraryHero({ workflowCount, signalCount, onAsk }) {
+  const [params] = useSearchParams();
   return (
     <SectionHero
       eyebrow="Backstory Automation Library"
@@ -38,7 +40,7 @@ export function LibraryHero({ workflowCount, signalCount, onAsk }) {
         >
           Browse signals
         </Link>
-        <Link to="/guides/insights" className="px-2 py-2 text-sm font-semibold text-white underline underline-offset-4">
+        <Link to={withRole('/guides/insights', readRole(params))} className="px-2 py-2 text-sm font-semibold text-white underline underline-offset-4">
           Where do I find answers?
         </Link>
       </div>

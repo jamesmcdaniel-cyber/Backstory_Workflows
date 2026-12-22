@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { SetupGuides } from './pages/SetupGuides';
+import { guides } from './data/setupGuides';
 import { Landing } from './pages/Landing';
 import { AssistantHome } from './pages/AssistantHome';
 import { Catalog } from './pages/Catalog';
@@ -63,6 +65,12 @@ function LegacyEmbed({ hash }) {
         const style = doc.createElement('style');
         style.textContent = LEGACY_BRAND_CSS;
         doc.head.appendChild(style);
+        // Return from embedded articles to the filterable React guide hub.
+        for (const back of doc.querySelectorAll('.detail-view > .back-link')) {
+          back.removeAttribute('onclick');
+          back.dataset.appRoute = '/guides';
+          back.textContent = '← All Guides';
+        }
         // Keep shared guide links in the outer router, including on subpath deployments.
         for (const link of doc.querySelectorAll('a[data-app-route]')) {
           link.href = assetUrl('') + '#' + link.dataset.appRoute;
@@ -107,8 +115,11 @@ export default function App() {
           <Route path="/mcp" element={<McpCapabilities />} />
           <Route path="/about" element={<About />} />
           <Route path="/api-docs/*" element={<ApiDocs />} />
-          <Route path="/guides/insights" element={<LegacyEmbed hash="#/guides/insights" />} />
-          <Route path="/guides/*" element={<LegacyEmbed hash="#/guides" />} />
+          <Route path="/guides" element={<SetupGuides />} />
+          {guides.filter(g => g.to.startsWith('/guides/')).map(({ id, to }) => (
+            <Route key={id} path={to} element={<LegacyEmbed key={id} hash={id === 'opp-insights' ? '#/opp-insights' : '#' + to} />} />
+          ))}
+          <Route path="/guides/*" element={<Navigate to="/guides" replace />} />
           {/* Redirects for old URLs */}
           <Route path="/skills" element={<Navigate to="/signals" replace />} />
           <Route path="/plugin-builder" element={<ToSkillBuilder />} />

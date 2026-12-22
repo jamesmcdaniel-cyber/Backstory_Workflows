@@ -1,3 +1,4 @@
+import { guideRequest, recommendGuides } from './_guideFinder.js';
 import { runAssistant } from './_anthropic.js';
 import { validateAttachments } from '../src/lib/attachmentValidation.js';
 
@@ -7,6 +8,15 @@ const OFFLINE =
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+  if (req.body?.surface === 'guides') {
+    const input = guideRequest.safeParse(req.body);
+    if (!input.success) return res.status(400).json({ error: 'Invalid guide request' });
+    try {
+      return res.status(200).json({ matches: await recommendGuides(input.data) });
+    } catch {
+      return res.status(503).json({ error: 'Guide recommendations unavailable' });
+    }
   }
   const { surface, messages, persona, attachments, pageContext, requestMode = 'chat', audienceRole = 'sales' } = req.body || {};
   if (

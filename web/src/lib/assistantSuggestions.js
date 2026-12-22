@@ -64,8 +64,8 @@ export function assistantContextForPath(pathname) {
   }
   if (pathname.startsWith('/guides')) {
     return {
-      pageContext: 'The user is reading the Setup Guides (Slack, Teams, email, Google Chat, cross-tool, Backstory MCP).',
-      suggestions: ['How do I connect Slack?', 'What does Backstory MCP setup require?', 'Which guide covers email delivery?'],
+      pageContext: 'Setup Guides offers filters for role, goal and resource type, and AI recommendations. Suggest API docs for reporting, MCP for deal questions, SalesAI in Glass for pipeline risk, or delivery guides for Slack, Teams, email and Google Chat.',
+      suggestions: ['Which guide fits my role?', 'How do I choose between API, MCP and Glass?', 'How do I send updates to Slack?'],
     };
   }
   if (pathname === '/about') {

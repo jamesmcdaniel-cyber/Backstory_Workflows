@@ -71,7 +71,7 @@ function DocOverview() {
     <>
       <Eyebrow />
       <H1>API reference</H1>
-      <P>Building a recurring activity report? Start here. For deal questions or pipeline risk, <Link className="underline" to="/guides/insights">compare the API, MCP and Glass</Link>.</P>
+      <P>Building a recurring activity report? Start here. For deal questions or pipeline risk, <Link className="underline" to="/guides/insights">compare tools by role and use case</Link>.</P>
       <P>Every Backstory API endpoint, grouped by resource. All endpoints use host <Code>https://api.people.ai</Code> and bearer-token authentication — send <Code>Authorization: Bearer &lt;access_token&gt;</Code> on every request.</P>
       <Callout tone="tip"><strong>Run your first call (60 seconds).</strong> Mint a token from your API key and secret, then read an Engagement Level snapshot end to end.</Callout>
       <H2>Read path vs. write path</H2>

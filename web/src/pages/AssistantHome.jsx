@@ -12,6 +12,7 @@ import { MessageList } from '../components/assistant/MessageList';
 import { BuilderPanel } from '../components/assistant/BuilderPanel';
 import { AudienceRoleControl } from '../components/assistant/AudienceRoleControl';
 import { HOME_SUGGESTIONS } from '../lib/assistantSuggestions';
+import { UseCases } from '../components/UseCases';
 import { AnswerExplainer, ExploreLibrary, LibraryHero } from '../components/home/HomeIntro';
 
 const HOME_CONTEXT =
@@ -182,6 +183,7 @@ export function AssistantHome() {
     return (
       <div className="container-page animate-fade-up pb-24">
         <LibraryHero workflowCount={workflowCount} signalCount={signalCount} onAsk={scrollToAsk} />
+        <UseCases />
         <div className="mt-14 sm:mt-20">
           <AnswerExplainer libraryCount={workflowCount && signalCount ? workflowCount + signalCount : undefined} />
         </div>

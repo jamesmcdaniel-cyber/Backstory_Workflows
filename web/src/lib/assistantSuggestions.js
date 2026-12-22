@@ -58,7 +58,7 @@ export function assistantContextForPath(pathname) {
   }
   if (pathname === '/guides/insights') {
     return {
-      pageContext: 'The user is choosing between the API for recurring activity reports, MCP for conversational deal questions, and platform SalesAI signals in Glass for current-quarter pipeline risk. Glass signals are distinct from downloadable skills.',
+      pageContext: 'The user is comparing Engagement dashboards, rep benchmarking in Backstory reporting or the API, MCP for deal questions, SalesAI in Glass for pipeline risk and API + MCP for email alerts. Glass signals are distinct from downloadable skills.',
       suggestions: ['How can I compare weekly activity by team?', 'Who is involved in my key deals?', 'How do I review pipeline risk in Glass?'],
     };
   }

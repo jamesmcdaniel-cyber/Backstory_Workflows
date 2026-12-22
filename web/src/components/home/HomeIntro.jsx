@@ -39,7 +39,7 @@ export function LibraryHero({ workflowCount, signalCount, onAsk }) {
           Browse signals
         </Link>
         <Link to="/guides/insights" className="px-2 py-2 text-sm font-semibold text-white underline underline-offset-4">
-          API, MCP or Glass?
+          Where do I find answers?
         </Link>
       </div>
     </SectionHero>

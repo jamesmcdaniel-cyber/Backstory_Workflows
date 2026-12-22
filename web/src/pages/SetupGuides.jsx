@@ -72,7 +72,7 @@ export function SetupGuides() {
       <SectionHero eyebrow="Setup Guides" title="What do you want to accomplish?"
         subtitle="Filter the library by role and goal, or describe your task and let AI recommend where to start."
         image="meeting-bg-02.jpg">
-        <Link className="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4" to="/guides/insights">Compare the API, MCP and SalesAI signals in Glass →</Link>
+        <Link className="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4" to="/guides/insights">See where to go by role and use case →</Link>
       </SectionHero>
       <form className="surface-card p-5 sm:p-6" onSubmit={recommend}>
         <div className="grid gap-4 md:grid-cols-3">

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { InsightGuide } from './components/UseCases';
 import { SetupGuides } from './pages/SetupGuides';
 import { guides } from './data/setupGuides';
 import { Landing } from './pages/Landing';
@@ -116,7 +117,8 @@ export default function App() {
           <Route path="/about" element={<About />} />
           <Route path="/api-docs/*" element={<ApiDocs />} />
           <Route path="/guides" element={<SetupGuides />} />
-          {guides.filter(g => g.to.startsWith('/guides/')).map(({ id, to }) => (
+          <Route path="/guides/insights" element={<InsightGuide />} />
+          {guides.filter(g => g.to === '/guides/' + g.id).map(({ id, to }) => (
             <Route key={id} path={to} element={<LegacyEmbed key={id} hash={id === 'opp-insights' ? '#/opp-insights' : '#' + to} />} />
           ))}
           <Route path="/guides/*" element={<Navigate to="/guides" replace />} />

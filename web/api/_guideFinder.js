@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod/v4';
-import { guides, goals, roles } from '../src/data/setupGuides.js';
+import { guides, goals, roles, matchesType } from '../src/data/setupGuides.js';
 
 export const guideRequest = z.object({
   role: z.enum(['', ...Object.keys(roles)]),
@@ -11,7 +11,9 @@ export const guideRequest = z.object({
 }).refine(q => q.goal || q.detail || q.role);
 
 export function guideInstructions(candidates = guides) {
-  return `Prefer the specific task over a typical role. For activity trends start with activities, for deal participants and conversations start with mcp, for current-quarter pipeline risk start with insights (SalesAI signals in Glass).
+  return `For rep benchmarking or what top sellers do differently, prioritize benchmark. Use Backstory reporting or the API for custom analysis. Exclude MCP from rep benchmarking.
+For a quick visual check of account engagement use engagement (Engagement dashboards). For an email alert with deal context use alert (API + MCP), then email-setup for delivery. For email transport alone use email-setup.
+Prefer the specific task over a typical role. For activity trends start with activities, for deal participants and conversations start with mcp, for current-quarter pipeline risk start with insights (SalesAI signals in Glass).
 Respect an explicitly requested resource type. Glass signals are in the Backstory platform, distinct from downloadable skills. Only choose from the supplied catalog. Return no matches for unrelated requests.
 For each choice, give a concrete first action and why it fits in under 35 words. Plain text, no URLs or invented capabilities.
 Catalog: ${JSON.stringify(candidates.map(({ id, type, title, description }) => ({ id, type, title, description })))}`;
@@ -23,7 +25,7 @@ export const guideOutput = z.object({
 
 export async function recommendGuides({ role, goal, type, detail }, client = new Anthropic({ timeout: 40000, maxRetries: 0 })) {
   // Roles are preferences. A specific request can require help outside a role's usual resources.
-  const candidates = guides.filter(g => !type || type === g.type);
+  const candidates = guides.filter(g => matchesType(g, type));
   const response = await client.messages.parse({
     model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5',
     max_tokens: 700,

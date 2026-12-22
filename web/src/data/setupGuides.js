@@ -3,6 +3,7 @@ export const roles = {
   seller: 'Seller', cs: 'Customer success', admin: 'Admin or developer',
 };
 export const goals = {
+  benchmark: 'Benchmark reps', engagement: 'Check account engagement', alert: 'Send an email alert',
   trends: 'Compare activity trends', deals: 'Understand a deal or account',
   risk: 'Spot pipeline risk', connect: 'Connect an AI assistant',
   integrate: 'Build an integration', deliver: 'Send updates to my team',
@@ -13,9 +14,12 @@ function guide(id, type, title, description, tasks, audience, to = '/guides/' + 
 }
 
 export const guides = [
+  guide('benchmark', 'Reporting + API', 'Benchmark top reps', 'Use Backstory reporting to compare rep activity. Use the API for a custom breakdown by rep and week.', 'benchmark', 'executive ops manager admin', '/guides/insights?case=benchmark'),
+  guide('engagement', 'Engagement dashboards', 'Check account engagement', 'Open an Engagement dashboard to see how customer activity has changed over time.', 'engagement', undefined, '/guides/insights?case=engagement'),
+  guide('alert', 'API + MCP', 'Send an email alert', 'Use the API to detect a change, MCP to add deal context and an email workflow to send the alert.', 'alert deliver', undefined, '/guides/insights?case=alert'),
   guide('activities', 'API', 'Compare activity by team', 'Use the List activities endpoint to build a recurring report on meetings, calls and emails.', 'trends integrate', 'ops admin', '/api-docs/get-v0-public-activities'),
   guide('mcp', 'MCP', 'Connect your AI assistant', 'Connect Backstory, verify access and ask who joined a deal, what buyers discussed and what changed.', 'deals connect risk', undefined, '/mcp'),
-  guide('insights', 'Glass', 'Review pipeline risk in Glass', 'Use a SalesAI signal to spot at-risk deals closing this quarter. Compare Glass with MCP and the API.', 'risk deals', 'manager executive seller cs ops'),
+  guide('insights', 'Glass', 'Review pipeline risk in Glass', 'Use a SalesAI signal to spot at-risk deals closing this quarter. Compare Glass with MCP and the API.', 'risk deals', 'manager executive seller cs ops', '/guides/insights?case=insights'),
   guide('api', 'API', 'Get started with the API', 'Find authentication steps, data models and endpoints for your reporting or integration project.', 'integrate trends', 'ops admin', '/api-docs'),
   guide('backstory-mcp', 'MCP', 'Backstory MCP setup guide', 'Review authentication, available tools and setup instructions for your AI client.', 'connect integrate deals', undefined),
   guide('opp-insights', 'Platform', 'Deploy Opportunity Insights', 'Set up tables and dashboards for opportunity reviews and plan your rollout.', 'risk integrate trends', 'manager ops admin'),
@@ -27,10 +31,14 @@ export const guides = [
   guide('email-setup', 'Delivery', 'Email', 'Configure email delivery for scheduled reports and briefs.', 'deliver'),
 ];
 
+export function matchesType(g, type) {
+  return !type || type === g.type || g.type.split(' + ').includes(type);
+}
+
 export function filterGuides({ role, goal, type }) {
-  const preferred = { trends: 'activities', deals: 'mcp', risk: 'insights', connect: 'mcp', integrate: 'api' }[goal]
+  const preferred = { benchmark: 'benchmark', engagement: 'engagement', alert: 'alert', trends: 'activities', deals: 'mcp', risk: 'insights', connect: 'mcp', integrate: 'api' }[goal]
     || (!goal && { manager: 'insights', executive: 'mcp', ops: 'activities', admin: 'api' }[role]);
-  return guides.filter(g => (!type || type === g.type)
+  return guides.filter(g => matchesType(g, type)
     && (!role || !g.audience || g.audience.includes(role))
     && (!goal || g.tasks.includes(goal)))
     .sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));

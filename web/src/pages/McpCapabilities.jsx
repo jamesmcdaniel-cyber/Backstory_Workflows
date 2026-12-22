@@ -198,7 +198,7 @@ export function McpCapabilities() {
           </div>
         </div>
         <Link className="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4" to="/guides/insights">
-          Should I use MCP, the API or Glass?
+          Which Backstory tool fits my goal?
         </Link>
       </SectionHero>
 

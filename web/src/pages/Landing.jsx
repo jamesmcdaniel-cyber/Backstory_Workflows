@@ -5,7 +5,7 @@ import { SectionHero } from '../components/SectionHero';
 const SECTIONS = [
   {
     to: '/guides/insights',
-    title: 'API, MCP or Glass?',
+    title: 'Where do I find answers?',
     description: 'Find the right starting point for activity reporting, deal questions and pipeline risk.',
     eyebrow: 'Start here',
   },

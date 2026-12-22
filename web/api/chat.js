@@ -1,3 +1,4 @@
+import { isAudienceRole } from '../src/data/audienceRoles.js';
 import { guideRequest, recommendGuides } from './_guideFinder.js';
 import { runAssistant } from './_anthropic.js';
 import { validateAttachments } from '../src/lib/attachmentValidation.js';
@@ -22,7 +23,7 @@ export default async function handler(req, res) {
   if (
     !['workflows', 'skills', 'platform'].includes(surface) ||
     !['chat', 'plan', 'artifact'].includes(requestMode) ||
-    !['sales', 'csm', 'marketing', 'it'].includes(audienceRole) ||
+    !isAudienceRole(audienceRole) ||
     !Array.isArray(messages)
   ) {
     return res.status(400).json({ error: 'Invalid request' });

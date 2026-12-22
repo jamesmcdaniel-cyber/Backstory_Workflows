@@ -84,7 +84,7 @@ function Composer({ chat, autoFocus = false, prominent = false }) {
             submit();
           }
         }}
-        placeholder="Ask the Assistant about the library, setup, or a goal…"
+        placeholder="Describe your role and goal, ask for a setup guide, or request a workflow…"
         className={`max-h-[200px] w-full resize-none bg-transparent px-2 pt-1.5 text-ac-dark placeholder:text-ac-med-gray focus:outline-none ${
           prominent ? 'text-[16.5px] leading-7 placeholder:text-ac-dark-secondary/70' : 'text-[15px] leading-6'
         }`}

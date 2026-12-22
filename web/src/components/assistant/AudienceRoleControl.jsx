@@ -1,11 +1,6 @@
 import React from 'react';
 
-export const AUDIENCE_ROLES = [
-  { id: 'sales', label: 'Sales', description: 'Deal impact and next actions' },
-  { id: 'csm', label: 'CSM', description: 'Customer health and outcomes' },
-  { id: 'marketing', label: 'Marketing', description: 'Campaigns, audiences, and handoffs' },
-  { id: 'it', label: 'IT', description: 'Systems, security, and implementation' },
-];
+import { AUDIENCE_ROLES } from '../../data/audienceRoles';
 
 export function AudienceRoleControl({ value, onChange }) {
   const selected = AUDIENCE_ROLES.find((role) => role.id === value) || AUDIENCE_ROLES[0];
@@ -21,7 +16,7 @@ export function AudienceRoleControl({ value, onChange }) {
         </span>
       </div>
       <div
-        className="grid w-full grid-cols-4 rounded-lg border border-ac-light-gray bg-ac-warm-white p-0.5"
+        className="grid w-full grid-cols-4 lg:grid-cols-7 rounded-lg border border-ac-light-gray bg-ac-warm-white p-0.5"
         role="group"
         aria-labelledby="audience-role-label"
       >
@@ -32,7 +27,7 @@ export function AudienceRoleControl({ value, onChange }) {
             onClick={() => onChange(role.id)}
             aria-label={`${role.label}: ${role.description}`}
             aria-pressed={value === role.id}
-            className={`min-w-0 rounded-md px-1.5 py-1.5 text-center font-mono text-[9.5px] uppercase tracking-[0.03em] transition-colors ${value === role.id ? 'bg-white text-ac-dark shadow-sm' : 'text-ac-med-gray hover:bg-white/60 hover:text-ac-dark'}`}
+            className={`min-w-0 break-words rounded-md px-1.5 py-1.5 text-center font-mono text-[9.5px] uppercase tracking-[0.03em] transition-colors ${value === role.id ? 'bg-white text-ac-dark shadow-sm' : 'text-ac-med-gray hover:bg-white/60 hover:text-ac-dark'}`}
           >
             {role.label}
           </button>

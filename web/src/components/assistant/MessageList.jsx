@@ -1,5 +1,6 @@
 // web/src/components/assistant/MessageList.jsx
 import { useState } from 'react';
+import { guides } from '../../data/setupGuides';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Loader2, StopCircle, RotateCcw, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { DraftCard } from './DraftCard';
@@ -56,6 +57,26 @@ function SourceLink({ source }) {
   );
 }
 
+function GuideCards({ matches }) {
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      {matches.map(({ id, reason }) => {
+        const guide = guides.find(g => g.id === id);
+        if (!guide) return null;
+        return (
+          <Link key={id} to={guide.to} className="rounded-xl border border-ac-horizon-100 bg-ac-horizon-50 p-3 no-underline hover:border-ac-coral">
+            <span className="flex items-center justify-between gap-2 text-sm font-semibold text-ac-dark">
+              {guide.type} · {guide.title} <ArrowRight size={15} className="shrink-0 text-ac-coral-dark" />
+            </span>
+            <span className="mt-1 block text-xs leading-5 text-ac-dark-secondary">{reason}</span>
+          </Link>
+        );
+      })}
+      <Link to="/guides" className="text-xs font-semibold text-ac-coral-dark underline">Browse all setup guides</Link>
+    </div>
+  );
+}
+
 function RecCard({ id, lookup, reason }) {
   const meta = lookup[id] || {};
   const to = meta.kind === 'signal' ? `/signals/${id}` : `/workflow/${id}`;
@@ -86,7 +107,7 @@ export function MessageList({ turns, pending, pendingStage = 'Thinking', lookup,
         ) : (
           <div key={i} className="max-w-full self-start">
             <AssistantMessage content={t.content} />
-            {t.source && (
+            {t.guideMatches?.length ? <GuideCards matches={t.guideMatches} /> : t.source && (
               <div>
                 <SourceLink source={t.source} />
               </div>

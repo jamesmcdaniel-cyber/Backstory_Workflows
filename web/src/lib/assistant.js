@@ -1,3 +1,4 @@
+import { isAudienceRole } from '../data/audienceRoles.js';
 import { MAX_ATTACHMENT_BYTES } from './attachmentValidation';
 
 // Client-side helpers for the catalogue assistant. The /api/* endpoints exist on
@@ -15,7 +16,7 @@ export function getPersona() {
 export function getAudienceRole() {
   try {
     const value = localStorage.getItem('backstory.audienceRole');
-    return ['sales', 'csm', 'marketing', 'it'].includes(value) ? value : 'sales';
+    return isAudienceRole(value) ? value : 'sales';
   } catch {
     return 'sales';
   }
@@ -40,6 +41,7 @@ export function appendAssistant(turns, result) {
       role: 'assistant',
       intent: result.intent || 'explain',
       source: result.source || '',
+      guideMatches: Array.isArray(result.guideMatches) ? result.guideMatches : [],
       content: result.reply || '',
       recommendations: Array.isArray(result.recommendations) ? result.recommendations : [],
       recommendationReasons: result.recommendationReasons || {},

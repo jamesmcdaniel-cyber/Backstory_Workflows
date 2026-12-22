@@ -196,3 +196,21 @@ describe('runAssistant', () => {
     expect(arg.thinking).toEqual({ type: 'adaptive' });
   });
 });
+
+describe('setup resources in platform chat', () => {
+  it.each([['ops', 'Revenue operations'], ['executive', 'Senior leader'], ['manager', 'Frontline sales manager']])('includes guide choices for %s', (id, name) => {
+    const system = buildSystemPrompt('platform', null, null, '', 'chat', id);
+    expect(system).toContain('Selected audience: ' + name);
+    for (const key of ['activities', 'mcp', 'insights']) expect(system).toContain('"id":"' + key + '"');
+  });
+
+  it('keeps approved guide cards separate from workflow recommendations', () => {
+    const guideMatches = ['insights', 'insights', 'invalid', 'mcp'].map(id => ({ id, reason: 'Check the evidence.' }));
+    const parsed = { intent: 'explain', guideMatches, recommendations: ['01-sales-digest'] };
+    const answer = normalizeReply(parsed);
+    expect(answer.guideMatches.map(m => m.id)).toEqual(['insights', 'mcp']);
+    expect(answer.recommendations).toEqual([]);
+    expect(normalizeReply({ ...parsed, proposingDraft: true }).guideMatches).toEqual([]);
+    expect(normalizeReply(parsed, 'skills').guideMatches).toEqual([]);
+  });
+});

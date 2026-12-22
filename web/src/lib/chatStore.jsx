@@ -1,3 +1,4 @@
+import { isAudienceRole } from '../data/audienceRoles.js';
 // web/src/lib/chatStore.jsx
 // One shared Librarian conversation for the whole app. The floating widget
 // and the AssistantHome page are two skins over this store, so expanding
@@ -57,7 +58,7 @@ export function ChatProvider({ children }) {
   }, [turns]);
 
   function setAudienceRole(value) {
-    if (!['sales', 'csm', 'marketing', 'it'].includes(value)) return;
+    if (!isAudienceRole(value)) return;
     setAudienceRoleState(value);
     saveAudienceRole(value);
     recordAssistantEvent('audience_role_changed', { audienceRole: value });

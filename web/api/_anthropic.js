@@ -1,3 +1,4 @@
+import { guideOutput, guideInstructions, cleanMatches } from './_guideFinder.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod/v4';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
@@ -35,6 +36,8 @@ export const ReplySchema = z.object({
     }),
   }),
 });
+
+const PlatformChatReply = ReplySchema.extend({ guideMatches: guideOutput.shape.matches });
 
 const NOUN = { workflows: 'workflow', skills: 'skill' };
 
@@ -143,6 +146,11 @@ You do four jobs:
 When a question is vague but on-topic, offer your best interpretation briefly. Ask at most one question and only when the answer materially changes the result.
 
 ${GUARDRAILS}
+${requestMode === 'chat' ? `
+Setup guidance uses a separate field "guideMatches" from workflow and skill recommendations.
+When someone describes a goal and needs a starting point, asks how to accomplish a task, or asks which setup or resource fits, include 1–3 guideMatches in priority order, even for an explanation. Use their stated role and goal over the default audience. Follow the conversation for follow-up questions. Lead the reply with the recommended tool, why and a concrete first action. The UI links each match, so do not write URLs or IDs in prose. Leave workflow recommendations empty unless specifically requested.
+For greetings, unrelated questions, builds and requests solely about workflows or skills, return an empty guideMatches array.
+${guideInstructions()}` : ''}
 ${mcpBlock()}
 Auto flows catalogue (id | name [category, status] — description):
 ${wfItems}
@@ -191,6 +199,9 @@ export function volatileSystemText(persona, pageContext, retrievedBlock = '', au
     : '';
   const contextLine = pageContext ? `\nPage context: ${pageContext}` : '';
   const roleLines = {
+    ops: 'Selected audience: Revenue operations. Frame answers around consistent activity reporting, team comparisons and data quality.',
+    executive: 'Selected audience: Senior leader. Focus on deal stakeholders, buyer concerns and decisions that need attention.',
+    manager: 'Selected audience: Frontline sales manager. Focus on current-quarter pipeline risk, evidence and a specific coaching question.',
     sales: `Selected audience: Sales.
 Translate the answer into seller language: pipeline or deal impact, buyer engagement, risk, and the next action. Avoid architecture and implementation jargon unless the user asks for it; when a technical term is unavoidable, explain its business effect in the same sentence.
 For substantive answers, use this compact Markdown order, omitting only sections that truly do not apply:
@@ -288,6 +299,8 @@ export function normalizeReply(parsed, surface = 'platform') {
   const SOURCE_PAGES = new Set(['mcp', 'api', 'workflows', 'skills', 'guides']);
   return {
     intent,
+    guideMatches: surface === 'platform' && Array.isArray(parsed.guideMatches) && !parsed.proposingDraft && !parsed.buildsArtifact
+      ? cleanMatches(parsed.guideMatches) : [],
     source: SOURCE_PAGES.has(parsed.source) ? parsed.source : '',
     reply: limitWords(parsed.reply, replyLimit),
     recommendations: intent === 'find' ? recommendations : [],
@@ -352,7 +365,7 @@ export async function runAssistant({ surface, messages, persona, attachments, pa
     thinking: { type: 'adaptive' },
     system: buildSystemBlocks(surface, persona, pageContext, retrievedBlock, requestMode, audienceRole),
     messages: buildMessages(messages, attachments),
-    output_config: { format: zodOutputFormat(ReplySchema) },
+    output_config: { format: zodOutputFormat(surface === 'platform' && requestMode === 'chat' ? PlatformChatReply : ReplySchema) },
   });
   return normalizeReply(response.parsed_output, surface);
 }

@@ -31,7 +31,8 @@ describe('assistant response presentation', () => {
     expect(html).toContain('grid-cols-4');
     expect(html).toContain('Marketing');
     expect(html).toContain('IT');
-    expect((html.match(/aria-pressed=/g) || [])).toHaveLength(4);
+    for (const role of ['RevOps', 'Senior leader', 'Manager']) expect(html).toContain(role);
+    expect((html.match(/aria-pressed=/g) || [])).toHaveLength(7);
     expect(html).toMatch(/aria-pressed="true" class="[^"]*text-ac-dark/);
     expect(html).not.toMatch(/aria-pressed="true" class="[^"]*text-ac-ink/);
   });

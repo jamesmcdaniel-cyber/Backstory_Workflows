@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { SectionHero } from '../components/SectionHero';
 import { Tabs } from '../components/ui/Tabs';
 import { CopyButton } from '../components/ui/CopyButton';
@@ -196,6 +197,9 @@ export function McpCapabilities() {
             <div className="mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.18em] text-white/80">Activity window</div>
           </div>
         </div>
+        <Link className="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4" to="/guides/insights">
+          Should I use MCP, the API or Glass?
+        </Link>
       </SectionHero>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[260px_1fr]">

@@ -4,6 +4,12 @@ import { SectionHero } from '../components/SectionHero';
 
 const SECTIONS = [
   {
+    to: '/guides/insights',
+    title: 'API, MCP or Glass?',
+    description: 'Find the right starting point for activity reporting, deal questions and pipeline risk.',
+    eyebrow: 'Start here',
+  },
+  {
     to: '/',
     title: 'Ask the Assistant',
     description: 'The AI brain of the platform — ask anything, build workflows, talk strategy.',

@@ -63,6 +63,11 @@ function LegacyEmbed({ hash }) {
         const style = doc.createElement('style');
         style.textContent = LEGACY_BRAND_CSS;
         doc.head.appendChild(style);
+        // Keep shared guide links in the outer router, including on subpath deployments.
+        for (const link of doc.querySelectorAll('a[data-app-route]')) {
+          link.href = assetUrl('') + '#' + link.dataset.appRoute;
+          link.target = '_top';
+        }
       }
     } catch {
       /* cross-origin or not yet ready — ignore */
@@ -102,6 +107,7 @@ export default function App() {
           <Route path="/mcp" element={<McpCapabilities />} />
           <Route path="/about" element={<About />} />
           <Route path="/api-docs/*" element={<ApiDocs />} />
+          <Route path="/guides/insights" element={<LegacyEmbed hash="#/guides/insights" />} />
           <Route path="/guides/*" element={<LegacyEmbed hash="#/guides" />} />
           {/* Redirects for old URLs */}
           <Route path="/skills" element={<Navigate to="/signals" replace />} />

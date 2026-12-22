@@ -1518,6 +1518,13 @@
     margin-bottom: 12px;
   }
   .about-content strong { color: var(--ac-dark); }
+  .insight-path {
+    border-top: 1px solid var(--ac-light-gray);
+    margin-top: 18px;
+    padding-top: 18px;
+  }
+  .insight-path h3 { font-size: 17px; margin-bottom: 6px; }
+  .insight-path a, .insight-link { color: var(--ac-coral-dark); font-weight: 600; text-decoration: underline; }
   .about-content .platform-badge {
     display: inline-block;
     padding: 3px 10px;
@@ -3272,6 +3279,12 @@
   </div>
   <div style="max-width:900px;">
 
+    <div class="about-content" style="margin-bottom:28px;">
+      <h2>Where should I start?</h2>
+      <p>Compare activity trends, ask about a key deal, or spot pipeline risk. See which tool fits your role and what to do first.</p>
+      <a class="insight-link" href="#/guides/insights" data-app-route="/guides/insights">Compare the API, MCP and SalesAI signals in Glass →</a>
+    </div>
+
     <h3 style="margin-bottom:12px;color:var(--ac-coral);">Productization</h3>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-bottom:28px;">
       <a href="#/guides/cross-tool-templates" style="text-decoration:none;color:inherit;">
@@ -3374,6 +3387,38 @@
       </a>
 
     </div>
+  </div>
+</div>
+
+<!-- Role and use case overview -->
+<div id="guide-insights-view" class="container detail-view">
+  <a class="back-link" href="#/guides" data-app-route="/guides">← All Guides</a>
+  <div class="about-content" style="max-width:900px;">
+    <h2>Where should I get AI insights from Backstory?</h2>
+    <p>Choose based on where you want the answer. Use the <strong>API</strong> for a recurring report, <strong>MCP</strong> for a conversation with your AI assistant, or a <strong>SalesAI signal in Glass</strong> for a risk flag during pipeline review.</p>
+
+    <section class="insight-path">
+      <h3>Operations · Compare activity trends across teams</h3>
+      <p><strong>Start with the Backstory API.</strong> If you need a weekly dashboard, bring activity records into your reporting tool so you can compare teams and time periods consistently.</p>
+      <p><strong>First step</strong> — Ask your data team to count customer meetings by team and week for the past month. Check one team’s totals before scheduling the report.</p>
+      <a href="#/api-docs" data-app-route="/api-docs/get-v0-public-activities">View the List activities API reference →</a>
+    </section>
+
+    <section class="insight-path">
+      <h3>Senior leaders · Understand who’s involved in a key deal</h3>
+      <p><strong>Start with Backstory MCP.</strong> Connect your AI assistant to Backstory through the Model Context Protocol (MCP) to ask about recent conversations and follow up on specific concerns.</p>
+      <p><strong>Try asking</strong> “Who participated in the Acme renewal over the last 30 days? What did each buyer raise, and which concerns are still open? Cite the emails or meetings behind each answer.”</p>
+      <a href="#/guides/backstory-mcp" data-app-route="/mcp">Connect your AI assistant to Backstory →</a>
+    </section>
+
+    <section class="insight-path">
+      <h3>Frontline sales managers · Spot risk in this quarter’s pipeline</h3>
+      <p><strong>Start in the Backstory platform with a SalesAI signal in Glass.</strong> A risk flag can help you decide which deals to discuss with reps during your regular pipeline review.</p>
+      <p><strong>First step</strong> — In Glass, review opportunities closing this quarter and check the flagged deals for signs of risk, such as a buyer going quiet. Ask the rep what changed and agree on a next step.</p>
+      <p>If you don’t see a risk signal, ask your Backstory admin which SalesAI signals are available for your team in Glass.</p>
+    </section>
+
+    <p class="insight-path"><strong>Need more detail?</strong> If Glass flags a deal, ask your assistant through MCP what changed in recent conversations. If you want to track that pattern across teams over time, use the API to build a report.</p>
   </div>
 </div>
 
@@ -3488,6 +3533,7 @@
   <a class="back-link" onclick="navigate('#/guides')">&#8592; All Guides</a>
   <div class="about-content" style="max-width:800px;">
     <h2>Backstory MCP</h2>
+    <p><a class="insight-link" href="#/guides/insights" data-app-route="/guides/insights">Should I use MCP, the API or Glass?</a></p>
     <p style="color:var(--ac-dark-secondary);margin-bottom:24px;">
       The <strong>Backstory Model Context Protocol (MCP)</strong> server lets AI clients query your organization's
       data in natural language — read-only, permission-scoped, and about five minutes to set up. It is the core
@@ -4954,7 +5000,7 @@ function handleRoute() {
     location.replace('#/guides/backstory-mcp');
     return;
   }
-  const views = ['catalog-view', 'detail-view', 'about-view', 'api-docs-view', 'opp-insights-view', 'skills-view', 'skill-detail-view', 'guides-view', 'guide-cross-tool-view', 'guide-backstory-mcp-view', 'guide-slack-view', 'guide-teams-view', 'guide-google-chat-view', 'guide-email-view'];
+  const views = ['catalog-view', 'detail-view', 'about-view', 'api-docs-view', 'opp-insights-view', 'skills-view', 'skill-detail-view', 'guides-view', 'guide-insights-view', 'guide-cross-tool-view', 'guide-backstory-mcp-view', 'guide-slack-view', 'guide-teams-view', 'guide-google-chat-view', 'guide-email-view'];
   views.forEach(v => {
     document.getElementById(v).style.display = 'none';
     document.getElementById(v).classList.remove('active');
@@ -4969,6 +5015,10 @@ function handleRoute() {
   } else if (hash === '#/guides') {
     document.getElementById('guides-view').style.display = 'block';
     document.getElementById('guides-view').classList.add('active');
+    scrollViewToTop();
+  } else if (hash === '#/guides/insights') {
+    document.getElementById('guide-insights-view').style.display = 'block';
+    document.getElementById('guide-insights-view').classList.add('active');
     scrollViewToTop();
   } else if (hash === '#/guides/cross-tool-templates') {
     document.getElementById('guide-cross-tool-view').style.display = 'block';

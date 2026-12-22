@@ -56,6 +56,12 @@ export function assistantContextForPath(pathname) {
       suggestions: ['How do I authenticate?', 'How does pagination work?', 'Which endpoint returns engagement?'],
     };
   }
+  if (pathname === '/guides/insights') {
+    return {
+      pageContext: 'The user is choosing between the API for recurring activity reports, MCP for conversational deal questions, and platform SalesAI signals in Glass for current-quarter pipeline risk. Glass signals are distinct from downloadable skills.',
+      suggestions: ['How can I compare weekly activity by team?', 'Who is involved in my key deals?', 'How do I review pipeline risk in Glass?'],
+    };
+  }
   if (pathname.startsWith('/guides')) {
     return {
       pageContext: 'The user is reading the Setup Guides (Slack, Teams, email, Google Chat, cross-tool, Backstory MCP).',
